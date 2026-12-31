@@ -1,0 +1,18 @@
+# Python
+.venv/**
+**/__pycache__/**
+
+# Editable install
+*.egg-info/
+build/
+
+# Mods and game resources (created by `s4aimod-cli workspace init`)
+/workspace/
+
+# User configuration, game index and script cache
+/config/
+
+# Private: plans for future development and their review reminders
+/.claude/docs/knowledge/knowledge-backlog.md
+/.claude/docs/knowledge/knowledge-memory.md
+/.claude/hooks/revisiones.py

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "s4aimod-cli"
+version = "0.1.0"
+description = "CLI para inspeccionar, crear y editar mods de Los Sims 4"
+requires-python = ">=3.7"
+dependencies = []
+
+[project.optional-dependencies]
+images = ["Pillow"]
+progress = ["tqdm"]
+all = ["Pillow", "tqdm"]
+
+[project.scripts]
+s4aimod-cli = "s4aimod.cli:main"
+
+# the folder has a hyphen, which Python cannot import: the module is still `s4aimod`
+[tool.setuptools]
+package-dir = { "s4aimod" = "s4aimod-cli" }
+packages = ["s4aimod", "s4aimod.blender", "s4aimod.commands", "s4aimod.core", "s4aimod.game",
+            "s4aimod.res", "s4aimod.sims"]
+
+[tool.setuptools.package-data]
+s4aimod = ["vendor/unpyc3/*", "blender/scripts/*.py"]
