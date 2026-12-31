@@ -28,10 +28,6 @@ The repository keeps a written [knowledge index](.claude/docs/knowledge-index.md
 
 The model itself is not trained: these are Markdown files that you can review, correct and version. The AI follows them as instructions, so it can forget to write something down or write it down wrong.
 
-## Third-party code
-
-[unpyc3](s4aimod-cli/vendor/unpyc3/README.md), a Python 3.7 decompiler, is included unmodified under the [GPL-3.0](s4aimod-cli/vendor/unpyc3/LICENSE). It runs as a separate process.
-
 ## Installation
 
 For Windows with PowerShell. You need Git and an internet connection.
@@ -186,6 +182,10 @@ This is an unofficial, fan-made project. It is not affiliated with, endorsed or 
 This project is vibe coded: it was written largely with AI assistance, so review what it does before relying on it.
 
 The repository contains no game files: you need your own copy of the game. Whatever you extract or decompile from it remains subject to EA's terms.
+
+## Third-party code
+
+[unpyc3](s4aimod-cli/vendor/unpyc3/README.md), a Python 3.7 decompiler, is included unmodified under the [GPL-3.0](s4aimod-cli/vendor/unpyc3/LICENSE). It runs as a separate process.
 
 ## License
 

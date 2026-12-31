@@ -29,3 +29,19 @@ Their household is none: `TravelObjectHouseholdOwnerHomeZone` returns 0 and trav
 - "The Sim is sleeping / busy" is a `partial` `outcome` with `test_and_results` (copy it from `phone_Invite_Over`); the actions go in `default_actions` on `PickedSim`.
 - "The Sim is not on my lot": a custom `TestSetInstance` with an OR between `existence` `exists` False and `location` with `is_on_active_lot` (variant `t="Is_or_is_not_on_active_lot"`, not `enabled`) and `is_or_is_not_on_active_lot` False (the `location` test fails with an unloaded Sim).
 - Many `OptionalTunable` change the variant name (`enabled_name`). With a `t` that does not exist, the game leaves a string as the value and the test raises `AttributeError` when used; building and validating do not detect it. Check it in the class (`script show … --full`). Also watch out when copying shapes between dialogs: the `text` of a picker (`picker_dialog`) is wrapped (`t="enabled"` and inside it `t="single"`) and that of a normal dialog is not.
+
+## A Sim's home, and picking one of several answers
+
+- Home lot: `sim_info.household.home_zone_id` (falsy: no home). Names: `services.get_persistence_service()`
+  `.get_zone_proto_buff(zone_id).name` and `.get_neighborhood_proto_buff(zone.neighborhood_id).name`; either can be empty.
+  There is no text token for the neighbourhood name: pass it as an extra token of a dialog (`show_dialog(additional_tokens=…)`).
+- No XML test compares the home zones of two Sims (`in_same_household` misses roommates and For Rent tenants).
+- A `partial` outcome (`test_and_results`) only evaluates `PickedSim`: it does nothing for a `TargetSim` social, and on
+  failure the default actions still run.
+- To pick one of several answers in XML: `outcome` `test_based`, `prioritized_tested_outcomes` (first passing wins,
+  each with its own loot and animation) plus `fallback_outcomes`, which is ignored unless `use_fallback_as_default`.
+  Works for panel and pie-menu interactions.
+- Fame test: `ranked_statistic` (`ranked_stat` 188229, `value_threshold` = stars, `who`).
+- A script subclass of `LootActions` is accepted wherever a loot is referenced (the restriction checks the MRO names).
+- Relationship panel `_test`: the other Sim is in `picked_item_ids` and `target` is the actor; in the pie menu it is `target`.
+- Dialog portrait: `icon` with the `participant` variant (`participant_type`); the `participant` field is deprecated.

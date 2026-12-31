@@ -42,3 +42,7 @@ The ID of a custom `RelationshipBit` must be **32-bit** (less than 2^32). The ga
 - `types.simdata_group` fails with `relationship_bit` (it gives `0004DF19`; the game uses `004DFB84`): `project build`, `simdata clone` and `package validate` carry this over. Also check the other `_TUNING_EXTRA` types. `i="relbit"`, which is how the game writes it, is not accepted either.
 - `project build` looks for duplicates by walking the list for every resource (quadratic): it would only be noticeable with thousands of resources.
 - SimData exported from a cloned resource keeps the original's name and values: the JSON has to be fixed by hand (`name` and fields such as `_icon` or `_display_name`).
+
+## `tuning show --xml` output is cut
+
+`tuning show --xml` stops at about 400 lines by default; use `--limit 0` to get the whole resource.
