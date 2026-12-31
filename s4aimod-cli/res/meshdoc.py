@@ -18,7 +18,7 @@ def new(kind, key, groups, lod=None, state=None):
 def _numbers(values, size, what):
     if (not isinstance(values, list) or len(values) != size
             or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in values)):
-        raise S4Error("BAD_VALUE", f"malla: {what} no válido", expected=size)
+        raise S4Error("BAD_VALUE", f"mesh: invalid {what}", expected=size)
 
 
 def _is_index(x, limit):
@@ -27,47 +27,47 @@ def _is_index(x, limit):
 
 def validate_group(g):
     if not isinstance(g, dict) or not _is_index(g.get("index"), 1 << 16):
-        raise S4Error("BAD_VALUE", "malla: grupo sin `index`")
-    name = f"grupo {g['index']}"
+        raise S4Error("BAD_VALUE", "mesh: group without `index`")
+    name = f"group {g['index']}"
     positions = g.get("positions")
     if not isinstance(positions, list) or len(positions) % 3:
-        raise S4Error("BAD_VALUE", f"malla: {name}: posiciones no válidas")
+        raise S4Error("BAD_VALUE", f"mesh: {name}: invalid positions")
     n = len(positions) // 3
-    _numbers(positions, 3 * n, f"{name}: posiciones")
+    _numbers(positions, 3 * n, f"{name}: positions")
     if g.get("normals") is not None:
-        _numbers(g["normals"], 3 * n, f"{name}: normales")
+        _numbers(g["normals"], 3 * n, f"{name}: normals")
     for field, width in (("uvs", 2), ("colors", 4)):
         if not isinstance(g.get(field), list):
-            raise S4Error("BAD_VALUE", f"malla: {name}: falta `{field}`")
+            raise S4Error("BAD_VALUE", f"mesh: {name}: `{field}` is missing")
         for i, layer in enumerate(g[field]):
             _numbers(layer, width * n, f"{name}: {field}[{i}]")
     bones, weights = g.get("bones"), g.get("weights")
     if not isinstance(bones, list) or not all(isinstance(b, str) for b in bones):
-        raise S4Error("BAD_VALUE", f"malla: {name}: huesos no válidos")
+        raise S4Error("BAD_VALUE", f"mesh: {name}: invalid bones")
     if weights is not None:
         if not isinstance(weights, list) or len(weights) != n:
-            raise S4Error("BAD_VALUE", f"malla: {name}: pesos no válidos", expected=n)
+            raise S4Error("BAD_VALUE", f"mesh: {name}: invalid weights", expected=n)
         for w in weights:
             if (not isinstance(w, list)
                     or not all(isinstance(p, list) and len(p) == 2 and _is_index(p[0], len(bones)) for p in w)):
-                raise S4Error("BAD_VALUE", f"malla: {name}: peso con un hueso que no existe")
-            _numbers([p[1] for p in w], len(w), f"{name}: pesos")
+                raise S4Error("BAD_VALUE", f"mesh: {name}: weight with a bone that does not exist")
+            _numbers([p[1] for p in w], len(w), f"{name}: weights")
     tris = g.get("triangles")
     if not isinstance(tris, list) or len(tris) % 3 or not all(_is_index(i, n) for i in tris):
-        raise S4Error("BAD_VALUE", f"malla: {name}: triángulos no válidos")
+        raise S4Error("BAD_VALUE", f"mesh: {name}: invalid triangles")
 
 
 def validate(doc):
     """Checks a neutral mesh coming from outside and returns it."""
     if not isinstance(doc, dict) or doc.get("format") != FORMAT or not isinstance(doc.get("groups"), list):
-        raise S4Error("BAD_VALUE", "no es una malla de s4aimod-cli")
+        raise S4Error("BAD_VALUE", "not an s4aimod-cli mesh")
     if doc.get("version") != VERSION:
-        raise S4Error("UNSUPPORTED", "versión de malla no compatible", version=doc.get("version"))
+        raise S4Error("UNSUPPORTED", "incompatible mesh version", version=doc.get("version"))
     for g in doc["groups"]:
         validate_group(g)
     seen = [g["index"] for g in doc["groups"]]
     if len(set(seen)) != len(seen):
-        raise S4Error("BAD_VALUE", "malla: dos grupos con el mismo `index`", index=seen)
+        raise S4Error("BAD_VALUE", "mesh: two groups with the same `index`", index=seen)
     return doc
 
 

@@ -32,12 +32,12 @@ class Map:
         try:
             self._parse(data)
         except (struct.error, IndexError):
-            raise S4Error("BAD_FORMAT", "mapa de deformación cortado")
+            raise S4Error("BAD_FORMAT", "truncated deformation map")
 
     def _parse(self, data):
         version, self.width, self.height, _ = struct.unpack_from("<4I", data)
         if version not in (5, 7, 9):
-            raise S4Error("UNSUPPORTED", "versión de mapa de deformación no soportada", version=version)
+            raise S4Error("UNSUPPORTED", "unsupported deformation map version", version=version)
         p = 20 if version > 5 else 16
         self.build, self.normals = data[p], bool(data[p + 1])
         p += 2
@@ -46,11 +46,11 @@ class Map:
             self._size = data[p]
             p += 3
         if self._size not in (3, 4):
-            raise S4Error("UNSUPPORTED", "mapa de deformación con puntos de otro tamaño", bytes=self._size)
+            raise S4Error("UNSUPPORTED", "deformation map with points of another size", bytes=self._size)
         self._left, right, self._top, bottom = struct.unpack_from("<4I", data, p)
         layers, p = data[p + 16], p + 17
         if layers not in (_BOTH, _SKIRT, _TIGHT):
-            raise S4Error("UNSUPPORTED", "capas de mapa de deformación desconocidas", layers=layers)
+            raise S4Error("UNSUPPORTED", "unknown deformation map layers", layers=layers)
         self._ranges = {_TIGHT: (-0.75, 1.5) if self.normals else (-0.2, 0.4)}
         self._ranges[_SKIRT] = self._ranges[_TIGHT]
         if version > 5:
@@ -66,9 +66,9 @@ class Map:
                 length, = struct.unpack_from("<H", data, p)
                 p += length
                 if length < 3:
-                    raise S4Error("BAD_FORMAT", "mapa de deformación con una fila vacía")
+                    raise S4Error("BAD_FORMAT", "deformation map with an empty row")
         if p != len(data):
-            raise S4Error("BAD_FORMAT", "el mapa de deformación no acaba donde debe", end=p, size=len(data))
+            raise S4Error("BAD_FORMAT", "the deformation map does not end where it should", end=p, size=len(data))
 
     def _row(self, n):
         """(layers, [bytes of each point]) of a row; None if it moves nothing."""
@@ -79,7 +79,7 @@ class Map:
             return None
         layers = self._data[p + 3]
         if packing > 2 or layers > 2:
-            raise S4Error("UNSUPPORTED", "fila de mapa de deformación desconocida", packing=packing, layers=layers)
+            raise S4Error("UNSUPPORTED", "unknown deformation map row", packing=packing, layers=layers)
         p, size, out = p + 4, self._size * (2 if layers == _BOTH else 1), []
         if packing == 0:
             out = [self._data[q:q + size] for q in range(p, end, size)]
@@ -89,7 +89,7 @@ class Map:
                 out += [self._data[p + 1:p + 1 + size]] * self._data[p]
                 p += 1 + size
         if len(out) != self._columns or p > end:
-            raise S4Error("BAD_FORMAT", "fila de mapa de deformación de otro ancho", row=n)
+            raise S4Error("BAD_FORMAT", "deformation map row of another width", row=n)
         return layers, out
 
     def at(self, u, v, skirt=0.0):

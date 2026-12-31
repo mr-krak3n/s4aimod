@@ -35,7 +35,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -70,7 +70,7 @@ def _view_spellbook(self, *args, **kwargs):
     try:
         _inject()
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
     return _original_view_spellbook(self, *args, **kwargs)
 
 

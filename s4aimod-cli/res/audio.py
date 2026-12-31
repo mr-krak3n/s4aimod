@@ -48,7 +48,7 @@ def _pack(mode, index, scfsi, side, data, bits):
 def _unpack(d, p, end):
     """Granule at `p`: (mode, index, scfsi, information, data, bits, PCM or None, end)."""
     if p + 3 > end or d[p] not in (0x00, 0xEE) or d[p + 1] >> 6 != 3:
-        raise ValueError("gránulo desconocido")
+        raise ValueError("unknown granule")
     mode, index = d[p + 1], d[p + 2] >> 7
     ch = _channels(mode)
     head = 9 + 4 * ch * index + SIDE * ch
@@ -57,16 +57,16 @@ def _unpack(d, p, end):
     bits = _length_bits(side, ch)
     stop = p + 1 + (head + bits + 7) // 8
     if stop > end:
-        raise ValueError("gránulo truncado")
+        raise ValueError("truncated granule")
     data = int.from_bytes(d[p + 1:stop], "big") >> -(head + bits) % 8 & (1 << bits) - 1
     pcm = None
     if d[p] == 0xEE:
         if stop + 8 > end:
-            raise ValueError("PCM truncado")
+            raise ValueError("truncated PCM")
         size = struct.unpack_from(">I", d, stop)[0] * ch * 2
         pcm, stop = d[stop + 8:stop + 8 + size], stop + 8 + size
         if stop > end:
-            raise ValueError("PCM truncado")
+            raise ValueError("truncated PCM")
     return mode, index, scfsi, side, data, bits, pcm, stop
 
 
@@ -120,12 +120,12 @@ def _tagged(d, i, channels):
 def _mp3(path):
     """MP3 read: (content, frequency, channels, real samples or None, start of the sound)."""
     if not os.path.isfile(path):
-        raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {path}", path=path)
+        raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {path}", path=path)
     try:
         with open(path, "rb") as f:
             d = f.read()
     except OSError as e:
-        raise S4Error("IO", f"no se puede leer {path}: {e}", path=path) from None
+        raise S4Error("IO", f"cannot read {path}: {e}", path=path) from None
     start = 0
     if len(d) >= 10 and d[:3] == b"ID3":
         start = 10 + (d[6] << 21 | d[7] << 14 | d[8] << 7 | d[9]) + (10 if d[5] & 0x10 else 0)
@@ -134,7 +134,7 @@ def _mp3(path):
         # a second frame right after is required so as not to accept stray bytes
         if h and (i + h[2] + 4 > len(d) or _frame(d, i + h[2])):
             return d, h[0], h[1], _length(d, i, h[1]), i + h[2] if _tagged(d, i, h[1]) else i
-    raise S4Error("BAD_FORMAT", f"no parece un MP3: {path}", path=path)
+    raise S4Error("BAD_FORMAT", f"does not look like an MP3: {path}", path=path)
 
 
 def _granules(d, pos, rate, channels):
@@ -180,7 +180,7 @@ def _granules(d, pos, rate, channels):
 def _block(flag, samples, body):
     size = len(body) + 8
     if size > 0xFFFFFF:
-        raise S4Error("BAD_VALUE", "audio demasiado largo para un solo bloque: usa la forma en streaming", size=size)
+        raise S4Error("BAD_VALUE", "audio too long for a single block: use the streaming form", size=size)
     return struct.pack(">II", flag << 24 | size, samples) + body
 
 
@@ -197,7 +197,7 @@ def _single(frames, rate, channels):
     """SNR in memory, with a frame of silence at the end."""
     samples = FRAME * len(frames)
     if samples > 0x1FFFFFFF:
-        raise S4Error("BAD_VALUE", "audio demasiado largo", samples=samples)
+        raise S4Error("BAD_VALUE", "audio too long", samples=samples)
     return (struct.pack(">II", 5 << 24 | (channels - 1) << 18 | rate, samples)
             + _block(0, samples, b"".join(map(_body, frames)) + _quiet(frames[-1])))
 
@@ -236,9 +236,9 @@ def header(sns, loop=False):
     """
     blocks = _blocks(sns, 0)
     if not blocks:
-        raise S4Error("BAD_FORMAT", "audio: bloques SNS dañados o truncados", size=len(sns))
+        raise S4Error("BAD_FORMAT", "audio: corrupt or truncated SNS blocks", size=len(sns))
     if blocks[1] > 0x1FFFFFFF:
-        raise S4Error("BAD_VALUE", "audio demasiado largo", samples=blocks[1])
+        raise S4Error("BAD_VALUE", "audio too long", samples=blocks[1])
     end, p, channels = struct.unpack_from(">I", sns)[0] & 0xFFFFFF, 8, 0
     try:
         rate = _RATES[3][sns[p + 1] >> 4 & 3]
@@ -246,7 +246,7 @@ def header(sns, loop=False):
             mode, index, *_, p = _unpack(sns, p, end)
             channels += 0 if index else _channels(mode)
     except (ValueError, IndexError) as e:
-        raise S4Error("BAD_FORMAT", f"audio: primer bloque SNS no reconocido: {e}") from None
+        raise S4Error("BAD_FORMAT", f"audio: unrecognized first SNS block: {e}") from None
     return struct.pack(">II", 5 << 24 | (channels - 1) << 18 | rate, (3 if loop else 2) << 29 | blocks[1]) + bytes(8 * loop)
 
 
@@ -265,21 +265,21 @@ def to_snr(inputs, single_block=True, total=None):
         inputs = [inputs]
     paths = [os.fspath(p) for p in inputs]
     if not paths:
-        raise S4Error("BAD_VALUE", "hace falta al menos un MP3")
+        raise S4Error("BAD_VALUE", "at least one MP3 is needed")
     files = [_mp3(p) for p in paths]
     rates = sorted({f[1] for f in files})
     if len(rates) > 1:
-        raise S4Error("BAD_VALUE", "todos los MP3 deben tener la misma frecuencia de muestreo", rates=rates)
+        raise S4Error("BAD_VALUE", "all MP3 files must have the same sample rate", rates=rates)
     if rates[0] < 32000:
-        raise S4Error("BAD_VALUE", "frecuencia no admitida: usa 32000, 44100 o 48000 Hz", rate=rates[0])
+        raise S4Error("BAD_VALUE", "unsupported rate: use 32000, 44100 or 48000 Hz", rate=rates[0])
     channels = sum(f[2] for f in files)
     if channels > 64:
-        raise S4Error("BAD_VALUE", "demasiados canales (máximo 64)", channels=channels)
+        raise S4Error("BAD_VALUE", "too many channels (maximum 64)", channels=channels)
     streams = []
     for path, (d, rate, ch, _, start) in zip(paths, files):
         streams.append(_granules(d, start, rate, ch))
         if not streams[-1]:
-            raise S4Error("BAD_FORMAT", f"el MP3 no tiene sonido: {path}", path=path)
+            raise S4Error("BAD_FORMAT", f"the MP3 has no sound: {path}", path=path)
     frames = list(zip(*streams))
     return _single(frames, rates[0], channels) if single_block else _streamed(frames, total)
 
@@ -299,13 +299,13 @@ def _segments(data):
     if head["form"] == "snr":
         kind = int(head.get("flags_raw", "0"), 0)
         if head["codec_name"] is None:
-            raise S4Error("UNSUPPORTED", "audio: solo se admite EALayer3 v1", codec=head["codec"])
+            raise S4Error("UNSUPPORTED", "audio: only EALayer3 v1 is supported", codec=head["codec"])
         if kind & 2:
-            raise S4Error("BAD_VALUE", "es solo la cabecera de un audio en streaming: usa el SNS (01EEF63A) "
-                                       "de la misma instancia")
+            raise S4Error("BAD_VALUE", "it is only the header of a streaming audio: use the SNS (01EEF63A) "
+                                       "of the same instance")
         pos = 12 if kind else 8
     if not _blocks(data, pos):
-        raise ValueError("bloques dañados o truncados")
+        raise ValueError("corrupt or truncated blocks")
     segments = []
     while pos < len(data):
         word, samples = struct.unpack_from(">II", data, pos)
@@ -314,11 +314,11 @@ def _segments(data):
             granules.append(_unpack(data, p, end))
             p = granules[-1][-1]
         if p < end and any(data[p:end]):
-            raise ValueError("relleno con contenido")
+            raise ValueError("padding with content")
         n = next((i for i, g in enumerate(granules) if g[1]), 0)
         if granules and (not n or len(granules) % (2 * n)
                          or any(g[1] != i // n % 2 for i, g in enumerate(granules))):
-            raise ValueError("número de gránulos inesperado")
+            raise ValueError("unexpected number of granules")
         frames = [granules[i:i + 2 * n] for i in range(0, len(granules), 2 * n or 1)]
         if frames and (not segments or frames[0][n][6] is not None):
             segments.append([0, frames[0][n][6], [[] for _ in range(n)]])
@@ -326,21 +326,21 @@ def _segments(data):
             segments[-1][0] += samples
         for f in frames:
             if n != len(segments[-1][2]):
-                raise ValueError("cambia el número de streams")
+                raise ValueError("the number of streams changes")
             for s, a, b in zip(segments[-1][2], f, f[n:]):
                 s.append((a, b))
                 if a[0] >> 4 != s[0][0][0] >> 4 or {_channels(a[0]), _channels(b[0])} != {_channels(s[0][0][0])}:
-                    raise ValueError("cambia el formato del sonido")
+                    raise ValueError("the sound format changes")
         pos = end
     out = []
     for samples, pcm, streams in segments:
         delay = FRAME - len(pcm) // (2 * _channels(streams[0][0][1][0])) if pcm is not None else 0
         need = (delay + samples + FRAME - 1) // FRAME
         if need > len(streams[0]):
-            raise ValueError("faltan tramas")
+            raise ValueError("frames are missing")
         out.append((samples, delay, [(s[:need], s[0][1][6]) for s in streams]))
     if not any(s[0] for s in out):
-        raise ValueError("no tiene sonido")
+        raise ValueError("has no sound")
     return out
 
 
@@ -356,7 +356,7 @@ def _to_mp3(frames, delay=None, samples=0):
     for i in reversed(range(len(frames))):
         need[i] = max(0, need[i + 1] + sizes[i] - room[-1])
     if max(need) > RESERVOIR or need[0]:
-        raise S4Error("UNSUPPORTED", "audio: hay tramas que no caben en un MP3; exporta a WAV")
+        raise S4Error("UNSUPPORTED", "audio: some frames do not fit in an MP3; export to WAV")
 
     def head(br, m):
         return bytes((0xFF, 0xFB, br << 4 | sr << 2, (m & 15) << 4 | 4))
@@ -395,11 +395,11 @@ def _decode(ffmpeg, mp3, timeout):
         p = subprocess.run([os.fspath(ffmpeg), "-v", "error", "-f", "mp3", "-i", "pipe:0", "-f", "s16le", "pipe:1"],
                            input=mp3, capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise S4Error("TOOL_FAILED", "ffmpeg superó el tiempo máximo", timeout=timeout) from None
+        raise S4Error("TOOL_FAILED", "ffmpeg exceeded the maximum time", timeout=timeout) from None
     except OSError as e:
-        raise S4Error("TOOL_MISSING", f"no se puede ejecutar ffmpeg: {e}", path=os.fspath(ffmpeg)) from None
+        raise S4Error("TOOL_MISSING", f"cannot run ffmpeg: {e}", path=os.fspath(ffmpeg)) from None
     if p.returncode or not p.stdout:
-        raise S4Error("TOOL_FAILED", "ffmpeg no pudo decodificar el audio", exit_code=p.returncode,
+        raise S4Error("TOOL_FAILED", "ffmpeg could not decode the audio", exit_code=p.returncode,
                       stderr=p.stderr.decode("utf-8", "replace").strip()[-800:])
     return p.stdout
 
@@ -418,7 +418,7 @@ def _to_wav(ffmpeg, segments, timeout):
             if sys.byteorder == "big":
                 raw.byteswap()
             if len(raw) < (delay + samples) * ch:
-                raise S4Error("TOOL_FAILED", "ffmpeg devolvió menos sonido del esperado",
+                raise S4Error("TOOL_FAILED", "ffmpeg returned less sound than expected",
                               samples=len(raw) // ch, expected=delay + samples)
             raw = raw[delay * ch:(delay + samples) * ch]
             if pcm:  # the first exact samples: big endian and one channel after another
@@ -451,26 +451,26 @@ def from_snr(data, fmt="mp3", stream=None, ffmpeg=None, timeout=TIMEOUT):
     "mp3" only works if there is a single stream.
     """
     if fmt not in ("mp3", "wav"):
-        raise S4Error("BAD_VALUE", f"formato de salida desconocido: {fmt}", valid=["mp3", "wav"])
+        raise S4Error("BAD_VALUE", f"unknown output format: {fmt}", valid=["mp3", "wav"])
     if stream is not None and (not isinstance(stream, int) or stream < 1):
-        raise S4Error("BAD_VALUE", "el stream es un entero desde 1", stream=stream)
+        raise S4Error("BAD_VALUE", "the stream is an integer from 1", stream=stream)
     try:
         segments = _segments(data)
     except ValueError as e:
         raise S4Error("BAD_FORMAT", f"audio: {e}") from None
     count = len(segments[0][2])
     if any(len(s[2]) != count for s in segments):
-        raise S4Error("BAD_FORMAT", "audio: cambia el número de streams")
+        raise S4Error("BAD_FORMAT", "audio: the number of streams changes")
     if stream is not None:
         if stream > count:
-            raise S4Error("BAD_VALUE", "ese stream no existe", stream=stream, streams=count)
+            raise S4Error("BAD_VALUE", "that stream does not exist", stream=stream, streams=count)
         segments = [(n, delay, [s[stream - 1]]) for n, delay, s in segments]
     if fmt == "wav":
         if not ffmpeg:
-            raise S4Error("TOOL_MISSING", "no se encuentra ffmpeg")
+            raise S4Error("TOOL_MISSING", "ffmpeg not found")
         return _to_wav(ffmpeg, segments, timeout)
     if count > 1 and stream is None:
-        raise S4Error("BAD_VALUE", "hay varios streams: elige uno o usa wav", streams=count)
+        raise S4Error("BAD_VALUE", "there are several streams: choose one or use wav", streams=count)
     samples, delay, [(frames, _)] = segments[0]
     if len(segments) == 1 and delay == FRAME - PCM:
         return _to_mp3(frames, DELAY, samples)
@@ -495,16 +495,16 @@ def info(data):
     """Data of the SNR header or of the SNS block chain."""
     data = bytes(data)
     if len(data) < 8:
-        raise S4Error("BAD_FORMAT", "audio: datos truncados", size=len(data))
+        raise S4Error("BAD_FORMAT", "audio: truncated data", size=len(data))
     if data[0] in (0x00, 0x80):
         b = _blocks(data, 0)
         if not b:
-            raise S4Error("BAD_FORMAT", "audio: bloques SNS dañados o truncados", header_hex=data[:8].hex())
+            raise S4Error("BAD_FORMAT", "audio: corrupt or truncated SNS blocks", header_hex=data[:8].hex())
         return {"form": "sns", "size": len(data), "blocks": b[0], "samples": b[1], "header_hex": data[:8].hex()}
     w1, w2 = struct.unpack_from(">II", data)
     version, codec = w1 >> 28, w1 >> 24 & 0xF
     if version > 1 or not 2 <= codec <= 14:
-        raise S4Error("BAD_FORMAT", "audio: no es una cabecera SNR conocida", header_hex=data[:8].hex())
+        raise S4Error("BAD_FORMAT", "audio: not a known SNR header", header_hex=data[:8].hex())
     rate, samples, flags = w1 & 0x3FFFF, w2 & 0x1FFFFFFF, w2 >> 29
     out = {"form": "snr", "size": len(data), "version": version, "codec": codec,
            "codec_name": CODECS.get(codec) if version == 0 else None,
@@ -522,6 +522,6 @@ def info(data):
     else:
         b = _blocks(data, 8)
         if not b:
-            raise S4Error("BAD_FORMAT", "audio: bloques SNR dañados o truncados", size=len(data))
+            raise S4Error("BAD_FORMAT", "audio: corrupt or truncated SNR blocks", size=len(data))
         out["blocks"] = b[0]
     return out

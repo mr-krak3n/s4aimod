@@ -82,14 +82,14 @@ def rig(data):
     r = Reader(data, what="esqueleto")
     major, minor, count = r.unpack("3I")
     if (major, minor) != (3, 1):
-        raise S4Error("UNSUPPORTED", "versión de esqueleto no soportada", version=[major, minor])
+        raise S4Error("UNSUPPORTED", "unsupported skeleton version", version=[major, minor])
     out = []
     for i in range(count):
         v = r.unpack("10f")
         label = r.take(r.u32()).decode("utf-8", "replace")
         _, parent, name, _ = r.unpack("iiII")
         if not -1 <= parent < i:
-            raise S4Error("BAD_FORMAT", "esqueleto: hueso antes que su padre", bone=i)
+            raise S4Error("BAD_FORMAT", "skeleton: bone before its parent", bone=i)
         out.append(Bone(name, parent, v[:3], v[3:7], v[7:], label))
     return out
 
@@ -97,7 +97,7 @@ def rig(data):
 def _chunk(data, what):
     c = Rcol.parse(data)
     if len(c.chunks) != 1:
-        raise S4Error("BAD_FORMAT", f"{what}: se esperaba un solo bloque")
+        raise S4Error("BAD_FORMAT", f"{what}: a single block was expected")
     return c, Reader(c.chunks[0], what=what)
 
 
@@ -107,7 +107,7 @@ def bond(data):
     r = _chunk(data, "BOND")[1]
     version, count = r.unpack("2I")
     if version != 1:
-        raise S4Error("UNSUPPORTED", "versión de BOND no soportada", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported BOND version", version=version)
     out = {}
     for _ in range(count):
         name, *v = r.unpack("I10f")
@@ -125,12 +125,12 @@ def bgeo(data):
     r = _chunk(data, "BGEO")[1]
     tag, version, n_lods, n_entries, n_vectors = r.unpack("4s4I")
     if tag != b"BGEO" or version != 0x600:
-        raise S4Error("UNSUPPORTED", "BGEO no soportado", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported BGEO", version=version)
     lods = [r.unpack("3I") for _ in range(n_lods)]
     entries = struct.unpack(f"<{n_entries}h", r.take(2 * n_entries))
     vectors = r.take(6 * n_vectors)
     if sum(n for _, n, _ in lods) != n_entries or sum(n for _, _, n in lods) != n_vectors:
-        raise S4Error("BAD_FORMAT", "BGEO: los niveles no suman las entradas o los vectores")
+        raise S4Error("BAD_FORMAT", "BGEO: the levels do not add up to the entries or the vectors")
     # the skip accumulates from one level to the next, but the index is relative to the vectors of its level
     places = zip(itertools.accumulate(e >> 2 for e in entries), entries)
     out, first = {}, 0
@@ -138,7 +138,7 @@ def bgeo(data):
         for vertex, (at, e) in enumerate(itertools.islice(places, n), base):
             if e & 1:
                 if not 0 <= at < count:
-                    raise S4Error("BAD_FORMAT", "BGEO: vector fuera de su nivel", vertex=vertex)
+                    raise S4Error("BAD_FORMAT", "BGEO: vector outside its level", vertex=vertex)
                 x, y, z = struct.unpack_from("<3H", vectors, 6 * (first + at))
                 out[vertex] = (x - 0x8000) / 8000, (y - 0x8000) / 8000, (z - 0x8000) / 8000
         first += count
@@ -150,7 +150,7 @@ def blend(data, sculpt=False):
     c, r = _chunk(data, "esculpido" if sculpt else "sim_modifier")
     version = r.u32()
     if version != (176 if sculpt else 144):
-        raise S4Error("UNSUPPORTED", f"{r.what} de versión no soportada", version=version)
+        raise S4Error("UNSUPPORTED", f"{r.what} of unsupported version", version=version)
 
     def key():
         instance, type_, group = r.unpack("QII")
@@ -169,10 +169,10 @@ def blend(data, sculpt=False):
 
 def regions(data):
     """[(region, layer, {meshes})] of a region map: which part of the body each mesh of a part covers."""
-    r = _chunk(data, "mapa de regiones")[1]
+    r = _chunk(data, "region map")[1]
     version, count = r.unpack("2I")
     if version != 1:
-        raise S4Error("UNSUPPORTED", "versión de mapa de regiones no soportada", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported region map version", version=version)
     out = []
     for _ in range(count):
         region, layer, _, n = r.unpack("IfBI")
@@ -218,7 +218,7 @@ def _inverse(m):
     a, b, c, x, d, e, f, y, g, h, i, z = m
     det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
     if abs(det) < 1e-12:
-        raise S4Error("BAD_FORMAT", "esqueleto con un hueso de tamaño cero")
+        raise S4Error("BAD_FORMAT", "skeleton with a bone of zero size")
     n = [v / det for v in (e * i - f * h, c * h - b * i, b * f - c * e, f * g - d * i, a * i - c * g, c * d - a * f,
                            d * h - e * g, b * g - a * h, a * e - b * d)]
     return tuple(v for r in (0, 3, 6)
@@ -474,7 +474,7 @@ def render(figures, size, angles, square=True):
     """
     solid = [p for surfaces in figures for s in surfaces if not s.clear for p in s.positions]
     if not solid:
-        raise S4Error("BAD_FORMAT", "el sim no tiene vértices")
+        raise S4Error("BAD_FORMAT", "the sim has no vertices")
     floor = min(p[1] for p in solid)                # long hair is cut where the neck ends
     points = solid + [p for surfaces in figures for s in surfaces if s.clear for p in s.positions if p[1] >= floor]
     low, high = [min(p[i] for p in points) for i in range(3)], [max(p[i] for p in points) for i in range(3)]
@@ -616,7 +616,7 @@ class Loader:
         if ("meshes", instance) not in self._cache:
             found = self._read(GEOM, sorted({k.instance for k in keys})) if keys else {}
             if needed and (not keys or any(k not in found for k in keys)):
-                raise S4Error("ITEM_NOT_FOUND", f"faltan mallas de la cabeza {part['name']}", name=part["name"])
+                raise S4Error("ITEM_NOT_FOUND", f"head meshes of {part['name']} are missing", name=part["name"])
             self._cache["meshes", instance] = {k: Mesh(found[k]) for k in keys if k in found}
         return self._cache["meshes", instance]
 
@@ -652,7 +652,7 @@ class Loader:
         """
         worn = {p["body_type"]: int(p["id"], 16) for o in doc["outfits"][:1] for p in o["parts"] or ()}
         if HEAD not in worn:
-            raise S4Error("UNSUPPORTED", "el sim no lleva una pieza de cabeza (los recién nacidos no la tienen)",
+            raise S4Error("UNSUPPORTED", "the sim has no head part (newborns do not have one)",
                           id=doc["id"])
         notes = {"missing": [], "maps": [], "looks": []}
         if not body:
@@ -666,8 +666,8 @@ class Loader:
             return {**c.as_dict(), "composition_method": c.f["composition_method"], "hides": hides}
         found = self._many(CASP, [worn[HEAD]], read_part)
         if not found:
-            raise S4Error("ITEM_NOT_FOUND", f"la cabeza del sim no está en el índice: 0x{worn[HEAD]:016X}",
-                          id=f"0x{worn[HEAD]:016X}", hint="ejecuta `s4aimod-cli index build`")
+            raise S4Error("ITEM_NOT_FOUND", f"the sim's head is not in the index: 0x{worn[HEAD]:016X}",
+                          id=f"0x{worn[HEAD]:016X}", hint="run `s4aimod-cli index build`")
         found = self._soft(CASP, list(worn.values()), read_part, notes)
         parts = {kind: found[i] for kind, i in worn.items() if i in found}
         hidden = set().union(*(p["hides"] for p in parts.values())) - {HEAD}       # a helmet removes the hair, the hoop earrings…
@@ -675,7 +675,7 @@ class Loader:
         name = rig_name(doc["age"], doc["species"])
         bones = self._many(RIG, [fnv64(name)], rig).get(fnv64(name))
         if bones is None:
-            raise S4Error("ITEM_NOT_FOUND", f"falta el esqueleto {name}", name=name)
+            raise S4Error("ITEM_NOT_FOUND", f"skeleton {name} is missing", name=name)
 
         used, reliefs = [], []
         amounts = {int(k, 16): a for where in ("face", "body") for k, a in doc[where]["modifiers"].items()}

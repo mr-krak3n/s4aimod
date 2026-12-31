@@ -22,24 +22,24 @@ def read(data):
         return Combined(data)
     if data[:64].lstrip(b"\xef\xbb\xbf \t\r\n")[:1] == b"<":
         return CombinedText(data)
-    raise S4Error("UNSUPPORTED", "combined tuning que no es binario ni XML")
+    raise S4Error("UNSUPPORTED", "combined tuning that is neither binary nor XML")
 
 
 class Combined:
     def __init__(self, data):
         if data[:4] != b"DATA":
-            raise S4Error("UNSUPPORTED", "combined tuning que no es binario")
+            raise S4Error("UNSUPPORTED", "combined tuning that is not binary")
         self.d = d = _Decoder(data).load()
         t = d.tables
         if len(t) < 6 or not t[1]["schema"] or not t[2]["schema"]:
-            raise S4Error("UNSUPPORTED", "combined tuning con una estructura desconocida", tables=len(t))
+            raise S4Error("UNSUPPORTED", "combined tuning with an unknown structure", tables=len(t))
 
         def off(i, *names):
             m = {f["name"]: f["offset"] for f in t[i]["schema"]["fields"]}
             try:
                 return [m[n] for n in names]
             except KeyError as e:
-                raise S4Error("UNSUPPORTED", f"combined tuning: falta el campo {e}") from None
+                raise S4Error("UNSUPPORTED", f"combined tuning: field {e} is missing") from None
         self.kids_at, self.text_at, self.attrs_at = off(1, "children", "text", "attrs")
         self.name_at, self.value_at = off(2, "name", "value")
         self.nodes, self.strings = t[1], t[5]
@@ -117,13 +117,13 @@ class Combined:
 
     def element(self, n, depth=0):
         if depth > 200:
-            raise S4Error("BAD_FORMAT", "combined tuning: referencias cíclicas")
+            raise S4Error("BAD_FORMAT", "combined tuning: cyclic references")
         a = self.attrs(n)
         tag = self.label(n)
         if tag == "r":
             src = self.shared(a.get("x"))
             if src is None:
-                raise S4Error("BAD_FORMAT", f"combined tuning: referencia x={a.get('x')} sin definición")
+                raise S4Error("BAD_FORMAT", f"combined tuning: reference x={a.get('x')} without definition")
             e = self.element(src, depth + 1)
             if "n" in a:
                 e.set("n", a["n"])
@@ -157,9 +157,9 @@ class CombinedText(Combined):
         try:
             root = ET.fromstring(data)
         except (ET.ParseError, ValueError, LookupError) as e:
-            raise S4Error("BAD_FORMAT", f"combined tuning: XML no válido: {e}") from None
+            raise S4Error("BAD_FORMAT", f"combined tuning: invalid XML: {e}") from None
         if root.tag != "combined":
-            raise S4Error("UNSUPPORTED", f"combined tuning con una raíz desconocida: <{root.tag}>")
+            raise S4Error("UNSUPPORTED", f"combined tuning with an unknown root: <{root.tag}>")
         self.nodes = list(root.iter())
         self.at = {e: i for i, e in enumerate(self.nodes)}
         self.root, self._shared = 0, None

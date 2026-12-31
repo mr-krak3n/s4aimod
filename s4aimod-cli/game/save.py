@@ -92,7 +92,7 @@ class Save:
         try:
             entry = next((e for e in package.entries if e.key.type == SAVE_TYPE and not e.deleted), None)
             if entry is None:
-                raise S4Error("BAD_FORMAT", "no es una partida: falta el recurso SaveGameData", path=str(path))
+                raise S4Error("BAD_FORMAT", "not a save: the SaveGameData resource is missing", path=str(path))
             data = package.data(entry)
             root = schema.decode(NS + "SaveGameData", data)
             public = _Private(schema, schema._definition(root.name), data, 0, len(data), 0)
@@ -190,10 +190,10 @@ class Save:
 
     def message(self, kind, ident):
         if kind not in KINDS:
-            raise S4Error("USAGE", f"clase de elemento desconocida: {kind}", expected=list(KINDS))
+            raise S4Error("USAGE", f"unknown item class: {kind}", expected=list(KINDS))
         m = self._index(kind).get(ident)
         if m is None:
-            raise S4Error("ITEM_NOT_FOUND", f"no está en la partida: {kind} {_hex(ident)}", kind=kind,
+            raise S4Error("ITEM_NOT_FOUND", f"not in the save: {kind} {_hex(ident)}", kind=kind,
                           id=_hex(ident))
         return m
 

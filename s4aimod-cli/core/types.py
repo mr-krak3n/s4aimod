@@ -137,8 +137,8 @@ def parse(text):
         return BY_NAME[t]
     if re.fullmatch(r"(0x)?[0-9a-f]{1,8}", t):
         return int(t, 16)
-    raise S4Error("BAD_VALUE", f"tipo de recurso desconocido: {text}",
-                  hint="usa `s4aimod-cli types` o un id hexadecimal")
+    raise S4Error("BAD_VALUE", f"unknown resource type: {text}",
+                  hint="use `s4aimod-cli types` or a hexadecimal id")
 
 
 def table():

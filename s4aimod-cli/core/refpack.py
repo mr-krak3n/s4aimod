@@ -6,11 +6,11 @@ from .errors import S4Error
 def decompress(data, expected=None):
     try:
         if data[1] != 0xFB:
-            raise S4Error("BAD_FORMAT", "cabecera RefPack no reconocida", header=data[:2].hex())
+            raise S4Error("BAD_FORMAT", "unrecognized RefPack header", header=data[:2].hex())
         n = 4 if data[0] & 0x80 else 3
         size = int.from_bytes(data[2:2 + n], "big")
         if expected is not None and size != expected:
-            raise S4Error("BAD_FORMAT", "tamaño RefPack incoherente con el índice",
+            raise S4Error("BAD_FORMAT", "RefPack size inconsistent with the index",
                           header=size, index=expected)
         i, out = 2 + n, bytearray()
         while len(out) < size:
@@ -45,7 +45,7 @@ def decompress(data, expected=None):
             if b >= 0xFC:
                 break
     except IndexError:
-        raise S4Error("BAD_FORMAT", "flujo RefPack dañado") from None
+        raise S4Error("BAD_FORMAT", "corrupt RefPack stream") from None
     if len(out) != size:
-        raise S4Error("BAD_FORMAT", "RefPack: tamaño final incorrecto", got=len(out), expected=size)
+        raise S4Error("BAD_FORMAT", "RefPack: wrong final size", got=len(out), expected=size)
     return bytes(out)

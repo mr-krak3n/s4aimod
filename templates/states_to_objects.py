@@ -37,7 +37,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -59,7 +59,7 @@ def _select_objects():
         # DefinitionManager.get returns definitions: the tuning is asked of InstanceManager
         tuning = InstanceManager.get(definition_manager, tuning_id)
         if tuning is None:
-            logger.error('No existe el objeto {}', tuning_id)
+            logger.error('Object {} does not exist', tuning_id)
         else:
             found.append(tuning)
     if WITH_AFFORDANCE_ID is not None:
@@ -83,7 +83,7 @@ def _inject(manager):
         donor = InstanceManager.get(services.definition_manager(), DONOR_OBJECT_ID)
         component = getattr(getattr(donor, '_components', None), 'state', None)
         if component is None:
-            logger.error('El donante {} no existe o no tiene componente de estados', DONOR_OBJECT_ID)
+            logger.error('Donor {} does not exist or has no state component', DONOR_OBJECT_ID)
             return
         source = component._tuned_values
         for obj in _select_objects():
@@ -98,7 +98,7 @@ def _inject(manager):
                     state_triggers=values.state_triggers + _new(values.state_triggers, source.state_triggers))
             component._tuned_values = values
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

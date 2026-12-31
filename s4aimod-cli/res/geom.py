@@ -25,12 +25,12 @@ class _Geom:
     def __init__(self, data):
         self.rcol = Rcol.parse(data)
         if len(self.rcol.chunks) != 1 or self.rcol.chunks[0][:4] != b"GEOM":
-            raise S4Error("UNSUPPORTED", "no es un GEOM de un solo bloque")
+            raise S4Error("UNSUPPORTED", "not a single-block GEOM")
         self.chunk = c = self.rcol.chunks[0]
         r = Reader(c, 4, "GEOM")
         self.version, key_offset, key_size, shader = r.unpack("4I")
         if self.version not in TAILS:
-            raise S4Error("UNSUPPORTED", "versión de GEOM no soportada", version=self.version)
+            raise S4Error("UNSUPPORTED", "unsupported GEOM version", version=self.version)
         if shader:
             r.take(r.u32())
         r.take(8)  # merge group and order
@@ -42,28 +42,28 @@ class _Geom:
         for _ in range(n_formats):
             fmt = r.unpack("IIB")
             if fmt not in FORMATS or (fmt[0] in self.fields and fmt[0] not in (UV, COLOR)):
-                raise S4Error("UNSUPPORTED", "GEOM: formato de vértice no soportado", format=list(fmt))
+                raise S4Error("UNSUPPORTED", "GEOM: unsupported vertex format", format=list(fmt))
             code = FORMATS[fmt]
             self.fields.setdefault(fmt[0], []).append(width)
             width += int(code[:-1] or 1)
             codes.append(code)
         if POSITION not in self.fields or (BONES in self.fields) != (WEIGHTS in self.fields):
-            raise S4Error("UNSUPPORTED", "GEOM: vértices sin posición, o con huesos sin pesos o al revés")
+            raise S4Error("UNSUPPORTED", "GEOM: vertices without position, or with bones without weights or the reverse")
         self.vertex = struct.Struct("<" + "".join(codes))
         self.head_size = r.pos
         self.rows = list(self.vertex.iter_unpack(r.take(n * self.vertex.size)))
 
         submeshes, index_size = r.unpack("IB")
         if submeshes != 1 or index_size != 2:
-            raise S4Error("UNSUPPORTED", "GEOM: varias submallas o índices que no son de 16 bits",
+            raise S4Error("UNSUPPORTED", "GEOM: several submeshes or indexes that are not 16-bit",
                           submeshes=submeshes, index_size=index_size)
         count = r.u32()
         self.triangles = list(struct.unpack(f"<{count}H", r.take(2 * count)))
         if count % 3 or (count and max(self.triangles) >= n):
-            raise S4Error("BAD_FORMAT", "GEOM: triángulos no válidos")
+            raise S4Error("BAD_FORMAT", "GEOM: invalid triangles")
         self._tail(r)
         if r.pos != 12 + key_offset or r.pos + key_size != len(c):
-            raise S4Error("BAD_FORMAT", "GEOM: la lista de claves no está donde dice la cabecera")
+            raise S4Error("BAD_FORMAT", "GEOM: the key list is not where the header says")
         self.keys = c[r.pos:]
 
     def _tail(self, r):
@@ -74,7 +74,7 @@ class _Geom:
         for _ in range(r.u32()):
             vertex, m = r.unpack("2I")
             if vertex >= len(self.rows):
-                raise S4Error("BAD_FORMAT", "GEOM: costura de un vértice que no existe", vertex=vertex)
+                raise S4Error("BAD_FORMAT", "GEOM: seam of a vertex that does not exist", vertex=vertex)
             self.seams.append((vertex, r.pos - start, m))
             r.take(8 * m)
         self.joins = r.u32() if has_joins else 0
@@ -97,7 +97,7 @@ class _Geom:
         for bone, x in zip(row[i:i + 4], row[w:w + 4]):
             if x:
                 if bone >= len(self.bones):
-                    raise S4Error("BAD_FORMAT", "GEOM: peso de un hueso que no está en la lista", bone=bone)
+                    raise S4Error("BAD_FORMAT", "GEOM: weight of a bone that is not in the list", bone=bone)
                 out[bone] = out.get(bone, 0) + x
         return out
 
@@ -134,10 +134,10 @@ def to_doc(data, key, lod=None):
 def from_doc(data, doc, lod=None):
     meshdoc.validate(doc)
     if doc.get("kind") != "cas" or doc.get("state") is not None:
-        raise S4Error("BAD_VALUE", "la malla no es de CAS")
+        raise S4Error("BAD_VALUE", "the mesh is not a CAS mesh")
     for g in doc["groups"]:
         if g["index"]:
-            raise S4Error("ITEM_NOT_FOUND", "el recurso no tiene ese grupo", group=g["index"], groups=1)
+            raise S4Error("ITEM_NOT_FOUND", "the resource does not have that group", group=g["index"], groups=1)
     if not doc["groups"]:
         return data, []
     geom = _Geom(data)
@@ -157,9 +157,9 @@ def _encode(geom, old, g):
     n = len(g["positions"]) // 3
     _check(geom, g, n)
     if (n != len(geom.rows) or g["triangles"] != geom.triangles) and (geom.seams or geom.joins or geom.rays):
-        raise S4Error("UNSUPPORTED", "esta malla tiene costuras o rayos de ranura que apuntan a sus vértices: "
-                      "solo se pueden mover vértices y cambiar UV, colores y pesos, sin añadir ni quitar "
-                      "vértices ni triángulos",
+        raise S4Error("UNSUPPORTED", "this mesh has seams or slot rays that point to its vertices: "
+                      "you can only move vertices and change UVs, colors and weights, without adding or removing "
+                      "vertices or triangles",
                       uv_seams=len(geom.seams), join_seams=geom.joins, slot_rays=geom.rays)
 
     # each vertex starts from the row of an original one, so what is not edited is kept (identifier included)
@@ -178,7 +178,7 @@ def _encode(geom, old, g):
             _put_tangents(geom, rows, old, g["triangles"], source)
         vertices = b"".join([geom.vertex.pack(*row) for row in rows])
     except (OverflowError, struct.error):
-        raise S4Error("BAD_VALUE", "malla: un valor no cabe en el formato del recurso") from None
+        raise S4Error("BAD_VALUE", "mesh: a value does not fit in the resource format") from None
 
     head = bytearray(geom.chunk[:geom.head_size])
     struct.pack_into("<I", head, geom.count_at, n)
@@ -192,16 +192,16 @@ def _encode(geom, old, g):
 
 def _check(geom, g, n):
     if not n or not g["triangles"]:
-        raise S4Error("BAD_VALUE", "grupo 0: no puede quedar vacío", group=0)
+        raise S4Error("BAD_VALUE", "group 0: cannot be left empty", group=0)
     if n > 65535:
-        raise S4Error("BAD_VALUE", "grupo 0: más de 65535 vértices", group=0, vertices=n)
+        raise S4Error("BAD_VALUE", "group 0: more than 65535 vertices", group=0, vertices=n)
     if NORMAL in geom.fields and g.get("normals") is None:
-        raise S4Error("BAD_VALUE", "grupo 0: faltan las normales", group=0)
+        raise S4Error("BAD_VALUE", "group 0: the normals are missing", group=0)
     uvs, colors = len(geom.fields.get(UV, ())), len(geom.fields.get(COLOR, ()))
     if uvs and not g["uvs"]:
-        raise S4Error("BAD_VALUE", "grupo 0: faltan las UV", group=0)
+        raise S4Error("BAD_VALUE", "group 0: the UVs are missing", group=0)
     if len(g["uvs"]) > uvs or len(g["colors"]) > colors:
-        raise S4Error("UNSUPPORTED", "grupo 0: la malla no admite más capas de UV o de color",
+        raise S4Error("UNSUPPORTED", "group 0: the mesh does not allow more UV or color layers",
                       group=0, uvs=uvs, colors=colors)
 
 
@@ -211,7 +211,7 @@ def _sources(geom, g, n):
     if n == n_old:
         return range(n)
     if not n_old:
-        raise S4Error("UNSUPPORTED", "GEOM: la malla original no tiene vértices")
+        raise S4Error("UNSUPPORTED", "GEOM: the original mesh has no vertices")
 
     p = geom.fields[POSITION][0]
     uv = geom.fields[UV][0] if UV in geom.fields else None
@@ -285,7 +285,7 @@ def _put_weights(geom, rows, g):
         for b, x in pairs:
             if x > 0:
                 if names[b] not in known:
-                    raise S4Error("BAD_VALUE", f"grupo 0: la malla no tiene el hueso {g['bones'][b]}",
+                    raise S4Error("BAD_VALUE", f"group 0: the mesh does not have bone {g['bones'][b]}",
                                   group=0, bone=g["bones"][b])
                 total[known[names[b]]] = total.get(known[names[b]], 0) + x
         totals.append(total)
@@ -293,7 +293,7 @@ def _put_weights(geom, rows, g):
     if empty == len(rows) and geom.bones:
         totals = [{0: 1.0}] * len(rows)
     elif empty:
-        raise S4Error("BAD_VALUE", f"grupo 0: hay {empty} vértices sin peso", group=0, vertices=empty)
+        raise S4Error("BAD_VALUE", f"group 0: there are {empty} vertices without weight", group=0, vertices=empty)
 
     bi, wi = geom.fields[BONES][0], geom.fields[WEIGHTS][0]
     for row, total in zip(rows, totals):

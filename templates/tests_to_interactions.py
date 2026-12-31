@@ -1,0 +1,58 @@
+"""Template: add conditions to game interactions, without replacing them.
+
+The conditions are written in the `test_globals` of an interaction of your own (tuning/*.xml
+of the mod), the donor, which is not added to anything. They are copied to the target one,
+where ALL of them must pass besides its own. A test with `tooltip` shows the interaction
+grayed out when it fails; without it, the interaction is hidden.
+
+Usage: copy to workspace/mods/<Mod>/scripts/<creator>_<mod>_tests_to_interactions.py and fill in
+CONFIGURATION. Empty, it does nothing. IDs are the decimal tuning instances (the `s` attribute).
+"""
+
+import services
+import sims4.log
+from sims4.resources import Types
+
+logger = sims4.log.Logger('tests_to_interactions', default_owner='s4aimod-cli')
+
+# --- CONFIGURATION -----------------------------------------------------------
+
+# {target interaction: (your own donor interaction whose test_globals are added to it, ...)}
+ADDITIONS = {}
+
+# --- Injection ---------------------------------------------------------------
+
+
+def _get(resource_type, ids):
+    """Already loaded tunings. A missing ID (another pack, typo) is warned about and skipped."""
+    manager = services.get_instance_manager(resource_type)
+    found = []
+    for tuning_id in ids:
+        tuning = manager.get(tuning_id)
+        if tuning is None:
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
+        else:
+            found.append(tuning)
+    return tuple(found)
+
+
+def _inject(manager):
+    try:
+        for target_id, donor_ids in ADDITIONS.items():
+            for target in _get(Types.INTERACTION, (target_id,)):
+                for donor in _get(Types.INTERACTION, donor_ids):
+                    if donor is target:
+                        logger.error('{} cannot be added to itself', target)
+                        continue
+                    current = target.test_globals
+                    added = [t for t in donor.test_globals if t not in current]
+                    if added:
+                        # A new list: the game keeps its own copy inside to run it
+                        # (appending would be ignored) and may share it between tunings
+                        target.test_globals = type(current)(list(current) + added)
+    except Exception:
+        logger.exception('Injection failed')
+
+
+# Runs once the data of all the tuning has been loaded
+services.get_instance_manager(Types.INTERACTION).add_on_load_complete(_inject)

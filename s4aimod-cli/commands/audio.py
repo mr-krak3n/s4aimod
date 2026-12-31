@@ -10,10 +10,10 @@ from .common import (add_write, atomic_write, command, edit_package, finish, gro
                      read_file, real_changes, resolve, target)
 
 SNR, SNS = 0x01A527DB, 0x01EEF63A
-CUT = "con varias entradas, las de distinta duración se recortan en silencio a la más corta"
-PAIR = "effects genera dos recursos con la misma instancia, los datos SNS y su cabecera SNR"
-GAP = ("no se conoce la duración exacta del MP3 (falta la etiqueta LAME o no coincide): puede oírse un corte de "
-       "unos 30 ms al repetirse; codifícalo desde el original (WAV o FLAC) con LAME o ffmpeg")
+CUT = "with several entries, those of different length are silently trimmed to the shortest"
+PAIR = "effects produces two resources with the same instance, the SNS data and its SNR header"
+GAP = ("the exact length of the MP3 is unknown (the LAME tag is missing or does not match): you may hear a gap of "
+       "about 30 ms on each repeat; encode it from the original (WAV or FLAC) with LAME or ffmpeg")
 
 
 def _source(args):
@@ -22,7 +22,7 @@ def _source(args):
         data = read_file(args.source)
         if data[:4] != b"DBPF":
             return data, None
-        raise S4Error("USAGE", "es un paquete: indica además el selector del recurso")
+        raise S4Error("USAGE", "it is a package: also give the resource selector")
     with Package.open(args.source) as p:
         e = resolve(p, args.selector, ("audio",))
         return p.data(e), e.key
@@ -44,10 +44,10 @@ def info(args, ctx):
 
 def export(args, ctx):
     if not args.out:
-        raise S4Error("USAGE", "indica --out FICHERO.mp3|.wav")
+        raise S4Error("USAGE", "give --out FILE.mp3|.wav")
     fmt = args.out.lower().rsplit(".", 1)[-1]
     if fmt not in ("mp3", "wav"):
-        raise S4Error("BAD_VALUE", "--out debe terminar en .mp3 o .wav")
+        raise S4Error("BAD_VALUE", "--out must end in .mp3 or .wav")
     path = target(args, ctx, args.source)
     data, key = _source(args)
     changes = [{"action": "export", "format": fmt, "key": str(key) if key else None}]
@@ -58,24 +58,24 @@ def export(args, ctx):
 def import_(args, ctx):
     single = args.type == "vocals"
     if args.loop and single:
-        raise S4Error("USAGE", "--loop solo se admite con --type effects")
+        raise S4Error("USAGE", "--loop is only allowed with --type effects")
     if len(args.inputs) > 1:
         ctx.warn(CUT)
     for f in args.inputs:
         if not os.path.isfile(f):
-            raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {f}", path=f)
+            raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {f}", path=f)
     raw = args.out and args.out.lower().endswith((".snr", ".sns"))
     if raw:
         if args.package or args.name or args.instance:
-            raise S4Error("USAGE", "con --out .snr/.sns no se usan --package, --name ni --instance")
+            raise S4Error("USAGE", "with --out .snr/.sns, --package, --name and --instance are not used")
         want = ".snr" if single else ".sns"
         if not args.out.lower().endswith(want):
-            raise S4Error("BAD_VALUE", f"con --type {args.type} el fichero debe terminar en {want}")
+            raise S4Error("BAD_VALUE", f"with --type {args.type} the file must end in {want}")
         path = target(args, ctx)
         if not single:
             head = _header_path(path)
             if os.path.exists(head) and (os.path.isdir(head) or not args.force):
-                raise S4Error("EXISTS", f"ya existe: {head}", path=head)
+                raise S4Error("EXISTS", f"already exists: {head}", path=head)
             ctx.guard_write(head)
     else:
         if args.instance is not None:
@@ -83,8 +83,8 @@ def import_(args, ctx):
         elif args.name:
             inst = fnv64(args.name)
         else:
-            raise S4Error("USAGE", "indica --name o --instance")
-        key = Key(SNR if single else SNS, parse_int(args.group, 32, "grupo"), inst)
+            raise S4Error("USAGE", "give --name or --instance")
+        key = Key(SNR if single else SNS, parse_int(args.group, 32, "group"), inst)
         head = Key(SNR, key.group, inst)
     total = audio.length(args.inputs) if args.loop else None
     data = audio.to_snr(args.inputs, single_block=single, total=total)
@@ -105,23 +105,23 @@ def import_(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "audio", f"sonidos SNR/SNS (exportar a WAV necesita ffmpeg; {CUT}; {PAIR})")
-    p = command(g, "info", info, "cabecera del audio")
-    p.add_argument("source", help="fichero .snr/.sns o paquete")
-    p.add_argument("selector", nargs="?", help="recurso, si la fuente es un paquete")
-    p = command(g, "export", export, "a MP3 o WAV: el formato lo decide la extensión de --out (.mp3, sin recodificar, o .wav, con ffmpeg)")
-    p.add_argument("source", help="fichero .snr/.sns o paquete")
-    p.add_argument("selector", nargs="?", help="recurso, si la fuente es un paquete")
-    p.add_argument("--stream", type=int, help="stream a extraer, desde 1")
+    g = group(sub, "audio", f"SNR/SNS sounds (exporting to WAV needs ffmpeg; {CUT}; {PAIR})")
+    p = command(g, "info", info, "audio header")
+    p.add_argument("source", help=".snr/.sns file or package")
+    p.add_argument("selector", nargs="?", help="resource, if the source is a package")
+    p = command(g, "export", export, "to MP3 or WAV: the extension of --out decides the format (.mp3, without re-encoding, or .wav, with ffmpeg)")
+    p.add_argument("source", help=".snr/.sns file or package")
+    p.add_argument("selector", nargs="?", help="resource, if the source is a package")
+    p.add_argument("--stream", type=int, help="stream to extract, from 1")
     add_write(p, in_place=False)
-    p = command(g, "import", import_, f"MP3 -> SNR (vocals) o SNS + SNR (effects). Aviso: {CUT}; {PAIR}")
-    p.add_argument("inputs", nargs="+", help="MP3, un stream por fichero y en orden")
+    p = command(g, "import", import_, f"MP3 -> SNR (vocals) or SNS + SNR (effects). Warning: {CUT}; {PAIR}")
+    p.add_argument("inputs", nargs="+", help="MP3, one file per stream and in order")
     p.add_argument("--type", choices=["vocals", "effects"], required=True,
-                   help="vocals: SNR en un bloque; effects: streaming, datos SNS y cabecera SNR")
+                   help="vocals: SNR in one block; effects: streaming, SNS data and SNR header")
     p.add_argument("--loop", action="store_true",
-                   help="el sonido se repite entero desde el principio (solo effects)")
-    p.add_argument("--name", help="instancia = fnv64(nombre)")
-    p.add_argument("--instance", help="hex o d:decimal")
-    p.add_argument("--group", default="0", help="los audios del juego usan 001407EC")
-    p.add_argument("--package", help="paquete de entrada (sin él se crea)")
+                   help="the whole sound repeats from the start (effects only)")
+    p.add_argument("--name", help="instance = fnv64(name)")
+    p.add_argument("--instance", help="hex or d:decimal")
+    p.add_argument("--group", default="0", help="the game's audio uses 001407EC")
+    p.add_argument("--package", help="input package (created if omitted)")
     add_write(p)

@@ -27,9 +27,9 @@ def _inflate(b, e):
         z = zlib.decompressobj()
         d = z.decompress(b, e.memsize + 1)
         if not z.eof and len(d) <= e.memsize:
-            raise zlib.error("flujo incompleto")
+            raise zlib.error("incomplete stream")
     except zlib.error as ex:
-        raise S4Error("BAD_FORMAT", f"recurso {e.key}: zlib dañado ({ex})", key=str(e.key)) from None
+        raise S4Error("BAD_FORMAT", f"resource {e.key}: corrupt zlib ({ex})", key=str(e.key)) from None
     return d
 
 
@@ -45,13 +45,13 @@ class Key(namedtuple("Key", "type group instance")):
         m = re.fullmatch(r"(.+)[:!_\-.]([0-9A-Fa-fx]+)[:!_\-.]([0-9A-Fa-fx]+)", text.strip())
         parts = m.groups() if m else ()
         if len(parts) != 3:
-            raise S4Error("BAD_VALUE", f"clave TGI no válida: {text}", expected="TIPO:GRUPO:INSTANCIA")
+            raise S4Error("BAD_VALUE", f"invalid TGI key: {text}", expected="TYPE:GROUP:INSTANCE")
         try:
             k = cls(types.parse(parts[0]), int(parts[1], 16), int(parts[2], 16))
         except ValueError:
-            raise S4Error("BAD_VALUE", f"clave TGI no válida: {text}") from None
+            raise S4Error("BAD_VALUE", f"invalid TGI key: {text}") from None
         if k.group >> 32 or k.instance >> 64:
-            raise S4Error("BAD_VALUE", f"clave TGI fuera de rango: {text}")
+            raise S4Error("BAD_VALUE", f"TGI key out of range: {text}")
         return k
 
 
@@ -86,7 +86,7 @@ class Package:
     @classmethod
     def open(cls, path):
         if not os.path.isfile(path):
-            raise S4Error("FILE_NOT_FOUND", f"no existe el paquete: {path}", path=str(path))
+            raise S4Error("FILE_NOT_FOUND", f"the package does not exist: {path}", path=str(path))
         p = cls(path)
         p._f = open(path, "rb")
         try:
@@ -100,24 +100,24 @@ class Package:
         f, size = self._f, os.path.getsize(self.path)
         h = f.read(HEADER)
         if len(h) < HEADER or h[:4] != b"DBPF":
-            raise S4Error("BAD_FORMAT", "no es un paquete DBPF", path=str(self.path), size=size)
+            raise S4Error("BAD_FORMAT", "not a DBPF package", path=str(self.path), size=size)
         major, minor = struct.unpack_from("<II", h, 4)
         if major != 2:
-            raise S4Error("UNSUPPORTED", f"DBPF {major}.{minor} no es de Los Sims 4", path=str(self.path))
+            raise S4Error("UNSUPPORTED", f"DBPF {major}.{minor} is not from The Sims 4", path=str(self.path))
         count, low, isize = struct.unpack_from("<III", h, 36)
         off = struct.unpack_from("<Q", h, 64)[0] or low
         self.header = h
         if not count:
             return
         if off + isize > size:
-            raise S4Error("BAD_FORMAT", "índice fuera del fichero (paquete truncado)",
+            raise S4Error("BAD_FORMAT", "index outside the file (truncated package)",
                           path=str(self.path), index_offset=off, index_size=isize, size=size)
         f.seek(off)
         idx = f.read(isize)
         try:
             flags, = struct.unpack_from("<I", idx, 0)
             if flags & ~0xF:
-                raise S4Error("UNSUPPORTED", "marcas de índice desconocidas", flags=flags)
+                raise S4Error("UNSUPPORTED", "unknown index flags", flags=flags)
             pos, const = 4, [None] * 4
             for b in range(4):
                 if flags >> b & 1:
@@ -139,7 +139,7 @@ class Package:
                     pos += 4
                 self.entries.append(Entry(Key(v[0], v[1], v[2] << 32 | v[3]), o, s, m, comp, com, extended))
         except struct.error:
-            raise S4Error("BAD_FORMAT", "índice truncado", path=str(self.path)) from None
+            raise S4Error("BAD_FORMAT", "truncated index", path=str(self.path)) from None
 
     def raw(self, e):
         """Stored bytes, without decompressing."""
@@ -148,7 +148,7 @@ class Package:
         self._f.seek(e.offset)
         b = self._f.read(e.size)
         if len(b) != e.size:
-            raise S4Error("BAD_FORMAT", f"recurso {e.key} fuera del fichero", key=str(e.key))
+            raise S4Error("BAD_FORMAT", f"resource {e.key} outside the file", key=str(e.key))
         return b
 
     def data(self, e):
@@ -156,18 +156,18 @@ class Package:
         if e.comp == NONE:
             return b
         if e.memsize > MAX_RESOURCE:
-            raise S4Error("BAD_FORMAT", f"recurso {e.key}: tamaño declarado absurdo", key=str(e.key), index=e.memsize)
+            raise S4Error("BAD_FORMAT", f"resource {e.key}: absurd declared size", key=str(e.key), index=e.memsize)
         if e.comp in (ZLIB, REFPACK, REFPACK_ALT):
             if e.comp != ZLIB and b[:1] != b"\x78":
                 return refpack.decompress(b, e.memsize)
             d = _inflate(b, e)
             if len(d) != e.memsize:
-                raise S4Error("BAD_FORMAT", f"recurso {e.key}: tamaño distinto al del índice",
+                raise S4Error("BAD_FORMAT", f"resource {e.key}: size differs from the index",
                               key=str(e.key), got=len(d), index=e.memsize)
             return d
         if e.comp == DELETED:
-            raise S4Error("RESOURCE_NOT_FOUND", f"{e.key} está marcado como borrado", key=str(e.key))
-        raise S4Error("UNSUPPORTED", f"compresión desconocida 0x{e.comp:04X}", key=str(e.key))
+            raise S4Error("RESOURCE_NOT_FOUND", f"{e.key} is marked as deleted", key=str(e.key))
+        raise S4Error("UNSUPPORTED", f"unknown compression 0x{e.comp:04X}", key=str(e.key))
 
     # ---- editing -----------------------------------------------------------
     def find(self, key):
@@ -176,7 +176,7 @@ class Package:
     def get(self, key):
         e = self.find(key)
         if e is None:
-            raise S4Error("RESOURCE_NOT_FOUND", f"no está en el paquete: {key}", key=str(key))
+            raise S4Error("RESOURCE_NOT_FOUND", f"not in the package: {key}", key=str(key))
         return self.data(e)
 
     def put(self, key, data):
@@ -216,7 +216,7 @@ class Package:
                     raw = self.raw(e)
                     off = f.tell()
                     if off + len(raw) > 0xFFFFFFFF:
-                        raise S4Error("UNSUPPORTED", "el paquete superaría los 4 GiB")
+                        raise S4Error("UNSUPPORTED", "the package would exceed 4 GiB")
                     f.write(raw)
                     ext = e.extended or e.comp != NONE
                     idx.append(struct.pack("<IIIIIII", e.key.type, e.key.group, e.key.instance >> 32,

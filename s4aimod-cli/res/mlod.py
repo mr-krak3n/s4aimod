@@ -25,7 +25,7 @@ ALLOWED = {POSITION: (FLOAT3, SHORT4), NORMAL: (FLOAT3, UBYTE4N), UV: (FLOAT2, S
 
 
 def _bad(message, **details):
-    return S4Error("BAD_FORMAT", "malla: " + message, **details)
+    return S4Error("BAD_FORMAT", "mesh: " + message, **details)
 
 
 class _Mesh:
@@ -38,11 +38,11 @@ class _Mesh:
         self.name, self.mat, self.vrtf, self.vbuf, self.ibuf, flags = r.unpack("6I")
         self.flags = flags >> 8
         if flags & 0xFF != 3:
-            raise S4Error("UNSUPPORTED", "malla: tipo de primitiva no soportado", primitive=flags & 0xFF)
+            raise S4Error("UNSUPPORTED", "mesh: unsupported primitive type", primitive=flags & 0xFF)
         self.at["so"] = r.pos
         self.so, start_vertex, self.si, min_index, self.vc, self.pc = r.unpack("6I")
         if start_vertex or min_index:
-            raise S4Error("UNSUPPORTED", "malla: start_vertex o min_vertex_index distintos de 0")
+            raise S4Error("UNSUPPORTED", "mesh: start_vertex or min_vertex_index other than 0")
         self.at["bounds"] = r.pos
         self.bounds = r.unpack("6f")
         self.skin = r.u32()
@@ -58,7 +58,7 @@ class _Mesh:
             self.at["bone_bounds"] = r.pos
             r.take(24 * len(self.bones))
         if r.pos > end:
-            raise _bad("registro de malla más largo de lo declarado")
+            raise _bad("mesh record longer than declared")
         r.take(end - r.pos)
 
 
@@ -75,16 +75,16 @@ class _Scene:
                 r = Reader(c, 4, "MLOD")
                 version, n = r.unpack("II")
                 if version not in (0x205, 0x206):
-                    raise S4Error("UNSUPPORTED", "versión de MLOD no soportada", version=version)
+                    raise S4Error("UNSUPPORTED", "unsupported MLOD version", version=version)
                 self.mlods[i] = [_Mesh(r, version, i, k) for k in range(n)]
         if self.modl is None and not self.mlods:
-            raise _bad("el recurso no es un MODL ni un MLOD")
+            raise _bad("the resource is neither a MODL nor an MLOD")
         self.meshes = [m for meshes in self.mlods.values() for m in meshes]
 
     def chunk(self, ref, what):
         i = self.rcol.resolve(ref)
         if not isinstance(i, int):
-            raise S4Error("UNSUPPORTED", f"malla: {what} nulo o fuera del recurso")
+            raise S4Error("UNSUPPORTED", f"mesh: {what} null or outside the resource")
         return i
 
     # ---- MODL
@@ -94,7 +94,7 @@ class _Scene:
         r = Reader(c, 4, "MODL")
         version, n = r.unpack("II")
         if version != 0x300:
-            raise S4Error("UNSUPPORTED", "versión de MODL no soportada", version=version)
+            raise S4Error("UNSUPPORTED", "unsupported MODL version", version=version)
         r.take(24)
         extra = r.u32()
         r.take(24 * extra + 16)
@@ -115,15 +115,15 @@ class _Scene:
         else:
             found = sorted((e for e in lods if e["lod"] == lod), key=lambda e: e["shadow"])
             if not found:
-                raise S4Error("ITEM_NOT_FOUND", "el MODL no tiene ese LOD", lod=lod,
+                raise S4Error("ITEM_NOT_FOUND", "the MODL does not have that LOD", lod=lod,
                               lods=sorted({e["lod"] for e in lods}))
         if not found:
-            raise _bad("MODL sin LOD")
+            raise _bad("MODL without LOD")
         target = found[0]["target"]
         if not isinstance(target, int):
-            raise S4Error("UNSUPPORTED", "el LOD está en un MLOD aparte; ábrelo por su clave", key=str(target))
+            raise S4Error("UNSUPPORTED", "the LOD is in a separate MLOD; open it by its key", key=str(target))
         if target not in self.mlods:
-            raise _bad("el LOD no apunta a un MLOD")
+            raise _bad("the LOD does not point to an MLOD")
         return target, found[0]["lod"]
 
     # ---- buffers
@@ -143,7 +143,7 @@ class _Scene:
             for _ in range(n):
                 usage, index, fmt, off = r.take(4)
                 if fmt not in ALLOWED.get(usage, ()) or off + struct.calcsize("<" + CODES[fmt]) > stride:
-                    raise S4Error("UNSUPPORTED", "malla: formato de vértice no soportado", usage=usage, format=fmt)
+                    raise S4Error("UNSUPPORTED", "mesh: unsupported vertex format", usage=usage, format=fmt)
                 elements[usage, index] = fmt, off
         elif m.flags & 0x10:
             stride, elements = 8, {(POSITION, 0): (SHORT4, 0)}
@@ -152,11 +152,11 @@ class _Scene:
         else:  # floating-point vertices: the size is only given by the swizzle info
             stride = next((s[1] for s in self.segments(self.vbuf(m))[1] if s[3] == m.so), 0)
             if stride not in (32, 36, 44):
-                raise S4Error("UNSUPPORTED", "malla: vértices sin declaración de un tamaño desconocido", stride=stride)
+                raise S4Error("UNSUPPORTED", "mesh: vertices without declaration of an unknown size", stride=stride)
             elements = {(POSITION, 0): (FLOAT3, 0), (NORMAL, 0): (FLOAT3, 12),
                         (UV, 0): (FLOAT2, 28 if stride == 36 else 24)}
         if (POSITION, 0) not in elements:
-            raise S4Error("UNSUPPORTED", "malla: vértices sin posición")
+            raise S4Error("UNSUPPORTED", "mesh: vertices without position")
         return stride, elements
 
     def records(self, m, count=None):
@@ -196,7 +196,7 @@ class _Scene:
         si, pc = (m.si, m.pc) if si is None else (si, pc)
         values = self.indices(self.chunk(m.ibuf, "IBUF"))
         if si + 3 * pc > len(values):
-            raise _bad("índices fuera del IBUF", group=m.index)
+            raise _bad("indexes outside the IBUF", group=m.index)
         return values[si:si + 3 * pc]
 
     # ---- materials
@@ -206,7 +206,7 @@ class _Scene:
         if i not in self._matds:
             c = self.rcol.chunks[i]
             if c[:4] != b"MATD" or c[28:32] != b"MTRL":
-                raise S4Error("UNSUPPORTED", "malla: material no reconocido")
+                raise S4Error("UNSUPPORTED", "mesh: unrecognized material")
             r = Reader(c, 40, "MATD")
             out = {}
             for _ in range(r.u32()):
@@ -285,7 +285,7 @@ def _positions(scene, m, records, stride, element):
         return values
     scale = scene.pos_scale(m)
     if scale is None and any(v[3] <= 1 for v in values):
-        raise S4Error("UNSUPPORTED", "malla: posiciones sin escala", group=m.index)
+        raise S4Error("UNSUPPORTED", "mesh: positions without scale", group=m.index)
     return [(x / w, y / w, z / w) if w > 1 else (x * scale[0], y * scale[1], z * scale[2]) for x, y, z, w in values]
 
 
@@ -327,7 +327,7 @@ def _group(scene, m):
     triangles = scene.triangles(m)
     n = _vertex_count(scene, m)
     if max(n, _used(triangles)) > m.vc:
-        raise _bad("índice mayor que el número de vértices", group=m.index)
+        raise _bad("index greater than the number of vertices", group=m.index)
     records = scene.records(m, n)
     flat = itertools.chain.from_iterable
 
@@ -349,7 +349,7 @@ def _group(scene, m):
                    for index, weight in zip(_column(records, stride, elements[BONES, 0]),
                                             _column(records, stride, elements[WEIGHTS, 0]))]
         if any(b >= len(m.bones) for v in weights for b, _ in v):
-            raise _bad("un vértice usa un hueso que la malla no tiene", group=m.index)
+            raise _bad("a vertex uses a bone the mesh does not have", group=m.index)
     return {"index": m.index, "name": f"0x{m.name:08X}", "positions": positions, "normals": normals, "uvs": uvs,
             "colors": colors, "bones": [f"0x{b:08X}" for b in m.bones], "weights": weights, "triangles": triangles}
 
@@ -358,32 +358,32 @@ def _locked(scene, m):
     """Reason why nothing of the mesh can be edited, or None."""
     stride, elements = scene.layout(m)
     if any(usage in (POSITION, NORMAL, TANGENT) and index for usage, index in elements):
-        return "tiene varias posiciones por vértice (deformaciones)"
+        return "it has several positions per vertex (deformations)"
     if not m.vrtf and not m.flags & 0x18 and stride != 32:
-        return "sus vértices tienen un formato no identificado"
+        return "its vertices have an unidentified format"
     if _layers(elements, UV) and scene.materials(m) == ([], True):
-        return "su material es externo y no se conoce la escala de las UV"
+        return "its material is external and the UV scale is unknown"
     total = scene.total_vertices(m)
     vbuf = scene.vbuf(m)
     segments = scene.segments(vbuf)[1]
     if [s[1:] for s in segments if s[3] == m.so] != [[stride, total, m.so]]:
-        return "la swizzle info no coincide con la malla"
+        return "the swizzle info does not match the mesh"
     if any(o is not m and o.so == m.so and scene.vbuf(o) == vbuf for o in scene.meshes):
-        return "comparte sus vértices con otra malla"
+        return "it shares its vertices with another mesh"
     return None
 
 
 def _fixed(scene, m):
     """Reason why the topology of an editable mesh cannot be changed, or None."""
     if _shares(scene, m):
-        return "sus estados comparten vértices con la geometría base"
+        return "its states share vertices with the base geometry"
     ibuf = scene.chunk(m.ibuf, "IBUF")
     start, end = _index_range(m)
     for o in scene.meshes:
         if o is not m and scene.chunk(o.ibuf, "IBUF") == ibuf:
             a, b = _index_range(o)
             if a < end and start < b:
-                return "comparte sus índices con otra malla"
+                return "it shares its indexes with another mesh"
     return None
 
 
@@ -432,13 +432,13 @@ def to_doc(data, key, lod=None):
 def from_doc(data, doc, lod=None):
     meshdoc.validate(doc)
     if doc.get("kind") != "object" or doc.get("state") is not None:
-        raise S4Error("BAD_VALUE", "la malla no es la geometría base de un objeto")
+        raise S4Error("BAD_VALUE", "the mesh is not the base geometry of an object")
     scene = _Scene(data)
     meshes = scene.mlods[scene.select(lod)[0]]
     edits = []
     for g in doc["groups"]:
         if g["index"] >= len(meshes):
-            raise S4Error("ITEM_NOT_FOUND", "el recurso no tiene ese grupo", group=g["index"], groups=len(meshes))
+            raise S4Error("ITEM_NOT_FOUND", "the resource does not have that group", group=g["index"], groups=len(meshes))
         m = meshes[g["index"]]
         old = _group(scene, m)
         n = len(old["positions"]) // 3
@@ -452,11 +452,11 @@ def from_doc(data, doc, lod=None):
             continue
         reason = _locked(scene, m)
         if reason:
-            raise S4Error("UNSUPPORTED", f"el grupo {m.index} no se puede editar: {reason}", group=m.index)
+            raise S4Error("UNSUPPORTED", f"group {m.index} cannot be edited: {reason}", group=m.index)
         reason = None if in_place else _fixed(scene, m)
         if reason:
-            raise S4Error("UNSUPPORTED", f"el grupo {m.index} no admite cambios de topología: {reason}. En esta "
-                          "malla solo se pueden mover vértices o cambiar UV, normales, colores y pesos",
+            raise S4Error("UNSUPPORTED", f"group {m.index} does not allow topology changes: {reason}. In this "
+                          "mesh you can only move vertices or change UVs, normals, colors and weights",
                           group=m.index)
         edits.append((m, old, g, in_place))
     if not edits:
@@ -514,7 +514,7 @@ def _weights(scene, m, g, n):
         for b, x in v:
             if x > 0:
                 if names[b] not in bones:
-                    raise S4Error("BAD_VALUE", f"grupo {m.index}: la malla no tiene el hueso {g['bones'][b]}",
+                    raise S4Error("BAD_VALUE", f"group {m.index}: the mesh does not have bone {g['bones'][b]}",
                                   group=m.index, bone=g["bones"][b])
                 total[bones[names[b]]] = total.get(bones[names[b]], 0) + x
         totals.append(total)
@@ -522,7 +522,7 @@ def _weights(scene, m, g, n):
     if empty == n and m.bones:
         totals = [{0: 1.0}] * n
     elif empty:
-        raise S4Error("BAD_VALUE", f"grupo {m.index}: hay {empty} vértices sin peso", group=m.index, vertices=empty)
+        raise S4Error("BAD_VALUE", f"group {m.index}: there are {empty} vertices without weight", group=m.index, vertices=empty)
     indices, weights = [], []
     for total in totals:
         top = sorted(total.items(), key=lambda p: -p[1])[:4]
@@ -545,9 +545,9 @@ def _encode(scene, m, old, g, in_place):
     n, n_old = len(g["positions"]) // 3, len(old["positions"]) // 3
     states = len(p.positions) - n_old
     if not n or not g["triangles"]:
-        raise S4Error("BAD_VALUE", f"grupo {m.index}: no puede quedar vacío", group=m.index)
+        raise S4Error("BAD_VALUE", f"group {m.index}: cannot be left empty", group=m.index)
     if n + states > 65535:
-        raise S4Error("BAD_VALUE", f"grupo {m.index}: más de 65535 vértices", group=m.index, vertices=n + states)
+        raise S4Error("BAD_VALUE", f"group {m.index}: more than 65535 vertices", group=m.index, vertices=n + states)
 
     # each new vertex starts from the bytes of the original at its same position, so what is not edited is kept
     base = p.records[:n_old * stride]
@@ -561,10 +561,10 @@ def _encode(scene, m, old, g, in_place):
     p.positions = _quads(g["positions"], 3, float) + state_positions
 
     if p.uvs and not g["uvs"]:
-        raise S4Error("BAD_VALUE", f"grupo {m.index}: faltan las UV", group=m.index)
+        raise S4Error("BAD_VALUE", f"group {m.index}: the UVs are missing", group=m.index)
     color_elements = _layers(elements, COLOR)
     if len(g["uvs"]) > len(p.uvs) or len(g["colors"]) > len(color_elements):
-        raise S4Error("UNSUPPORTED", f"grupo {m.index}: la malla no admite más capas de UV o de color",
+        raise S4Error("UNSUPPORTED", f"group {m.index}: the mesh does not allow more UV or color layers",
                       group=m.index, uvs=len(p.uvs), colors=len(color_elements))
     p.uvs = [_quads(g["uvs"][i if i < len(g["uvs"]) else 0], 2, float) + state_uvs[i] for i in range(len(p.uvs))]
     for i, element in enumerate(color_elements):
@@ -577,7 +577,7 @@ def _encode(scene, m, old, g, in_place):
 
     needs_normals = (NORMAL, 0) in elements or (TANGENT, 0) in elements
     if needs_normals and g.get("normals") is None:
-        raise S4Error("BAD_VALUE", f"grupo {m.index}: faltan las normales", group=m.index)
+        raise S4Error("BAD_VALUE", f"group {m.index}: the normals are missing", group=m.index)
     if (NORMAL, 0) in elements:
         element = elements[NORMAL, 0]
         if element[0] == UBYTE4N:
@@ -637,7 +637,7 @@ def _fit_positions(scene, pending):
         rescale = not all(fits(m) for m in edited)
         if rescale:
             if not isinstance(scale_chunk, int) or scene.pos_scale(edited[0]) is None:
-                raise S4Error("UNSUPPORTED", "malla: las posiciones no caben y no hay escala que cambiar")
+                raise S4Error("UNSUPPORTED", "mesh: the positions do not fit and there is no scale to change")
             for m in scene.meshes:
                 if (m not in pending and scene.rcol.resolve(m.scale) == scale_chunk
                         and scene.layout(m)[1][POSITION, 0][0] == SHORT4):
@@ -695,7 +695,7 @@ def _fit_uvs(scene, pending):
             present = {tuple(scene.matd_params(i)[UV_SCALES][1]) for i in matds
                        if UV_SCALES in scene.matd_params(i)}
             if external or len(present) != 1 or len(next(iter(present))) != 4:
-                raise S4Error("UNSUPPORTED", "malla: las UV no caben y la escala del material no se puede cambiar",
+                raise S4Error("UNSUPPORTED", "mesh: the UVs do not fit and the material scale cannot be changed",
                               group=m.index)
             for u in users:
                 if u not in pending:
@@ -744,16 +744,16 @@ def _write(scene, pending):
         old = chunks[vbuf]
         by_pos = {m.so: m for m in users if m in pending}
         if len(by_pos) != sum(1 for m in users if m in pending):
-            raise S4Error("UNSUPPORTED", "malla: dos mallas comparten sus vértices")
+            raise S4Error("UNSUPPORTED", "mesh: two meshes share their vertices")
         parts, pos, moved, end = [old[:16]], 0, {}, 0
         for at, stride, count, start in sorted(segments, key=lambda s: s[3]):
             if start != end:
-                raise S4Error("UNSUPPORTED", "malla: la swizzle info no cubre el VBUF de forma continua")
+                raise S4Error("UNSUPPORTED", "mesh: the swizzle info does not cover the VBUF continuously")
             end = start + stride * count
             m = by_pos.get(start)
             body = bytes(pending[m].records) if m else old[16 + start:16 + end]
             if m and (stride != pending[m].stride or count != scene.total_vertices(m)):
-                raise S4Error("UNSUPPORTED", "malla: la swizzle info no coincide con la malla")
+                raise S4Error("UNSUPPORTED", "mesh: the swizzle info does not match the mesh")
             moved[start] = pos
             _patch(chunks, swizzle, at + 4, "<II", len(body) // stride, pos)
             parts.append(body)
@@ -762,7 +762,7 @@ def _write(scene, pending):
         chunks[vbuf] = b"".join(parts)
         for m in users:
             if m.so not in moved:
-                raise S4Error("UNSUPPORTED", "malla: una malla no coincide con la swizzle info")
+                raise S4Error("UNSUPPORTED", "mesh: a mesh does not match the swizzle info")
             _patch(chunks, m.chunk, m.at["so"], "<I", moved[m.so])
 
     for ibuf, users in ibufs.items():

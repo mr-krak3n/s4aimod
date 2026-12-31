@@ -30,17 +30,17 @@ def _read(path):
         with open(path, "rb") as f:
             return f.read()
     except OSError as e:
-        raise S4Error("IO", f"No se puede leer {path}: {e}", path=path) from None
+        raise S4Error("IO", f"Cannot read {path}: {e}", path=path) from None
 
 
 def _body(path, version, tail=None):
     """Message of a file `<II` (version, size) + protobuf + fixed trailer."""
     data = _read(path)
     if len(data) < 8:
-        raise _bad(path, "demasiado corto")
+        raise _bad(path, "too short")
     found, size = struct.unpack_from("<II", data)
     if found != version or 8 + size > len(data) or tail is not None and data[8 + size:] != tail:
-        raise _bad(path, "estructura no reconocida")
+        raise _bad(path, "unrecognized structure")
     return data[8:8 + size]
 
 
@@ -57,10 +57,10 @@ def files(folder):
 def image(data):
     """JPEG of a `.hhi`, `.sgi` or `.bpi`: 24 header bytes and the rest XORed."""
     if len(data) < IMAGE_HEAD or struct.unpack_from("<I", data)[0] != len(data) - IMAGE_HEAD:
-        raise S4Error("BAD_FORMAT", "miniatura no reconocida")
+        raise S4Error("BAD_FORMAT", "unrecognized thumbnail")
     out = bytes(b ^ IMAGE_KEY[i % 8] for i, b in enumerate(data[IMAGE_HEAD:]))
     if out[:3] != b"\xff\xd8\xff":
-        raise S4Error("BAD_FORMAT", "la miniatura no contiene un JPEG")
+        raise S4Error("BAD_FORMAT", "the thumbnail does not contain a JPEG")
     return out
 
 
@@ -70,15 +70,15 @@ class Household:
         self._found = files(folder) if found is None else found
         self.files = self._found.get(ident, {})
         if not self.files:
-            raise S4Error("ITEM_NOT_FOUND", f"no está en la Tray: 0x{ident:016X}", id=f"0x{ident:016X}")
+            raise S4Error("ITEM_NOT_FOUND", f"not in the Tray: 0x{ident:016X}", id=f"0x{ident:016X}")
         for ext in ("householdbinary", "trayitem"):
             if len(self.files.get(ext, ())) != 1:
-                raise S4Error("UNSUPPORTED", f"0x{ident:016X} no es un hogar completo: falta su .{ext}", missing=ext)
+                raise S4Error("UNSUPPORTED", f"0x{ident:016X} is not a complete household: its .{ext} is missing", missing=ext)
         self._data = _body(self._path("householdbinary"), 1, _TAIL)
         self._meta = _body(self._path("trayitem"), 0, b"")
         self.family = schema.decode(HOUSEHOLD, self._data).get("family_account")
         if self.family is None:
-            raise _bad(self._path("householdbinary"), "sin hogar dentro")
+            raise _bad(self._path("householdbinary"), "no household inside")
 
     def _path(self, ext):
         return os.path.join(self.folder, self.files[ext][0][1])
@@ -100,7 +100,7 @@ class Household:
         now = int(time.time() if now is None else now) + _YEAR1
         ids = [self.id] + [s.get("sim_id") for s in self.family.get("sim")]
         if None in ids or len(set(ids)) != len(ids):
-            raise _bad(self._path("householdbinary"), "ID de sims ausentes o repetidos")
+            raise _bad(self._path("householdbinary"), "missing or repeated sim IDs")
         mapping = self._new_ids(ids, now)
         new = mapping[self.id]
 

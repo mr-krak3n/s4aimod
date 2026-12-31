@@ -84,7 +84,7 @@ def _decoded(key, data, ctx):
     except S4Error as e:
         if e.code not in ("BAD_FORMAT", "UNSUPPORTED", "TOOL_MISSING"):
             raise
-        ctx.warn(f"{key}: se extrae sin decodificar ({e.message})")
+        ctx.warn(f"{key}: extracted without decoding ({e.message})")
     return data, types.ext(key.type)
 
 
@@ -94,9 +94,9 @@ def file_name(key, ext):
 
 def _out_dir(args, ctx):
     if not args.out:
-        raise S4Error("USAGE", "indica --out CARPETA")
+        raise S4Error("USAGE", "give --out FOLDER")
     if os.path.exists(args.out) and not os.path.isdir(args.out):
-        raise S4Error("BAD_VALUE", "--out debe ser una carpeta", path=args.out)
+        raise S4Error("BAD_VALUE", "--out must be a folder", path=args.out)
     ctx.guard_write(args.out)
     return os.path.abspath(args.out)
 
@@ -107,7 +107,7 @@ def _write_files(args, ctx, folder, files):
         path = os.path.join(folder, name)
         ctx.guard_write(path)
         if os.path.exists(path) and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {path}", path=path)
+            raise S4Error("EXISTS", f"already exists: {path}", path=path)
     if not args.dry_run:
         os.makedirs(folder, exist_ok=True)
         for name, data in files:
@@ -125,12 +125,12 @@ def extract(args, ctx):
                   and os.path.splitext(args.out)[1] and not os.path.isdir(args.out))
     folder = None if single else _out_dir(args, ctx)
     if not (args.selector or has_filters(args) or args.all):
-        raise S4Error("USAGE", "indica un selector, filtros o --all")
+        raise S4Error("USAGE", "give a selector, filters or --all")
     files, used = [], set()
     with Package.open(args.package) as p:
         entries = [resolve(p, args.selector)] if args.selector else filtered(p, args)
         if not entries:
-            raise S4Error("RESOURCE_NOT_FOUND", "ningún recurso coincide con los filtros")
+            raise S4Error("RESOURCE_NOT_FOUND", "no resource matches the filters")
         for e in entries:
             data, ext = p.data(e), types.ext(e.key.type)
             if args.decoded:
@@ -156,7 +156,7 @@ def put(args, ctx):
 
 def remove(args, ctx):
     if not (args.selectors or has_filters(args)):
-        raise S4Error("USAGE", "indica selectores o filtros")
+        raise S4Error("USAGE", "give selectors or filters")
 
     def run(p):
         entries = [resolve(p, s) for s in args.selectors]
@@ -164,7 +164,7 @@ def remove(args, ctx):
             entries += filtered(p, args)
         keys = list(dict.fromkeys(e.key for e in entries))
         if not keys:
-            raise S4Error("RESOURCE_NOT_FOUND", "ningún recurso coincide")
+            raise S4Error("RESOURCE_NOT_FOUND", "no resource matches")
         gone = set(keys)
         p.entries = [e for e in p.entries if e.key not in gone]
         return [{"action": "removed", "key": str(k)} for k in keys]
@@ -175,7 +175,7 @@ def merge(args, ctx):
     path = target(args, ctx)
     for src in args.packages:
         if same_file(src, path):
-            raise S4Error("USAGE", "--out no puede ser una de las entradas")
+            raise S4Error("USAGE", "--out cannot be one of the inputs")
     out, seen, sources, changes, conflicts, opened = Package(), {}, {}, [], [], []
     try:
         for src in args.packages:
@@ -196,7 +196,7 @@ def merge(args, ctx):
                     if args.on_conflict == "last":
                         seen[k], sources[k] = data, src
         if conflicts and args.on_conflict == "error":
-            raise S4Error("EXISTS", f"{len(conflicts)} claves con contenido distinto; usa --on-conflict first|last",
+            raise S4Error("EXISTS", f"{len(conflicts)} keys with different content; use --on-conflict first|last",
                           conflicts=conflicts[:50])
         for k, data in seen.items():
             out.add(k, data)
@@ -240,10 +240,10 @@ def check(p):
 
     for key, n in collections.Counter(e.key for e in live(p)).items():
         if n > 1:
-            add("error", "duplicate_key", key, f"la clave aparece {n} veces")
+            add("error", "duplicate_key", key, f"the key appears {n} times")
     for e in p.entries:
         if e.deleted:
-            add("info", "deleted", e.key, "recurso marcado como borrado")
+            add("info", "deleted", e.key, "resource marked as deleted")
     tunings, sims, strings, wanted = {}, {}, set(), {}
     texts, clashes = {}, {}     # (language, key) -> (table, text); (table, table) -> keys
     for e in live(p):
@@ -262,7 +262,7 @@ def check(p):
                 elif kind == "stbl":
                     rows = stbl.decode(data)
                     if len({r[0] for r in rows}) != len(rows):
-                        add("warning", "duplicate_string", k, "claves de texto repetidas en la tabla")
+                        add("warning", "duplicate_string", k, "repeated text keys in the table")
                     strings.update(r[0] for r in rows)
                     table = k._replace(instance=k.instance & 0x00FFFFFFFFFFFFFF)
                     for key, _, text in rows:
@@ -289,26 +289,26 @@ def check(p):
                 "unsupported" if ex.code == "UNSUPPORTED" else "malformed", k, ex.message)
     for (a, b), keys in clashes.items():
         add("warning", "duplicate_string_tables", b,
-            f"{len(keys)} claves tienen otro texto en la tabla {a}: el juego solo usará uno",
+            f"{len(keys)} keys have a different text in table {a}: the game will only use one",
             keys=[f"0x{k:08X}" for k in sorted(keys)[:20]])
     for inst, keys in tunings.items():
         groups = {types.simdata_group(k.type): k for k in keys}
         have = {s.group for s in sims.get(inst, [])}
         for s in sims.get(inst, []):
             if s.group not in groups:
-                add("error", "simdata_group", s, "grupo de SimData distinto al del tipo de tuning",
+                add("error", "simdata_group", s, "SimData group differs from that of the tuning type",
                     expected=[f"{g:08X}" for g in groups])
         for g, k in groups.items():
             if not have and types.name(k.type) in SIMDATA_TYPES:
-                add("warning", "simdata_missing", k, "este tipo de tuning suele necesitar un SimData",
+                add("warning", "simdata_missing", k, "this tuning type usually needs a SimData",
                     expected_group=f"{g:08X}")
     for inst, keys in sims.items():
         if inst not in tunings:
             for s in keys:
-                add("info", "simdata_orphan", s, "SimData sin tuning en el paquete")
+                add("info", "simdata_orphan", s, "SimData without tuning in the package")
     for key, k in wanted.items():
         if key and key not in strings:
-            add("info", "string_missing", k, f"texto 0x{key:08X} referenciado y no incluido",
+            add("info", "string_missing", k, f"text 0x{key:08X} referenced and not included",
                 string_key=f"0x{key:08X}")
     return issues
 
@@ -316,14 +316,14 @@ def check(p):
 def _check_tuning(add, k, root):
     h = tuning.header(root)
     if h["instance"] is None:
-        add("error", "tuning_no_id", k, "la raíz no tiene un atributo s numérico")
+        add("error", "tuning_no_id", k, "the root has no numeric s attribute")
     elif int(h["instance"], 16) != k.instance:
-        add("error", "tuning_id_mismatch", k, f"s={h['s']} no coincide con la instancia {k.instance}")
+        add("error", "tuning_id_mismatch", k, f"s={h['s']} does not match instance {k.instance}")
     itype = h["type"] if h["tag"] == "I" else "tuning" if h["tag"] == "M" else None
     if itype is None:
-        add("warning", "tuning_root", k, f"raíz inesperada <{h['tag']}>")
+        add("warning", "tuning_root", k, f"unexpected root <{h['tag']}>")
     elif types.TUNING_IDS.get(itype) != k.type:
-        add("warning", "tuning_type_mismatch", k, f"i='{itype}' no corresponde al tipo {types.name(k.type)}")
+        add("warning", "tuning_type_mismatch", k, f"i='{itype}' does not correspond to type {types.name(k.type)}")
 
 
 def validate(args, ctx):
@@ -339,7 +339,7 @@ def validate(args, ctx):
 def unpack(args, ctx):
     folder = _out_dir(args, ctx)
     if os.path.isdir(folder) and os.listdir(folder) and not args.force:
-        raise S4Error("EXISTS", f"la carpeta no está vacía: {folder}", path=folder)
+        raise S4Error("EXISTS", f"the folder is not empty: {folder}", path=folder)
     rows, files, used = [], [], set()
     with Package.open(args.package) as p:
         for e in p.entries:
@@ -367,11 +367,11 @@ def unpack(args, ctx):
 def _member(folder, name):
     """Manifest file: it can never escape the folder."""
     if not isinstance(name, str) or not name:
-        raise S4Error("BAD_FORMAT", "manifiesto: nombre de fichero no válido")
+        raise S4Error("BAD_FORMAT", "manifest: invalid file name")
     path = realpath(os.path.join(folder, name))
     root = realpath(folder)
     if os.path.isabs(name) or ".." in re.split(r"[\\/]", name) or not path.startswith(os.path.join(root, "")):
-        raise S4Error("BAD_FORMAT", f"manifiesto: ruta fuera de la carpeta: {name}", file=name)
+        raise S4Error("BAD_FORMAT", f"manifest: path outside the folder: {name}", file=name)
     return path
 
 
@@ -380,12 +380,12 @@ def read_folder(folder):
     mpath = os.path.join(folder, "manifest.json")
     m = parse_json(read_file(mpath).decode("utf-8-sig", "replace"))
     if not isinstance(m, dict) or m.get("format") != "s4aimod-unpacked" or not isinstance(m.get("resources"), list):
-        raise S4Error("BAD_FORMAT", "manifest.json no es de s4aimod-cli", path=mpath)
+        raise S4Error("BAD_FORMAT", "manifest.json is not from s4aimod-cli", path=mpath)
     p = Package()
     with guard(mpath):
         header = bytes.fromhex(m["header"]) if "header" in m else p.header
         if len(header) != len(p.header) or header[:4] != b"DBPF":
-            raise S4Error("BAD_FORMAT", "manifiesto: cabecera no válida")
+            raise S4Error("BAD_FORMAT", "manifest: invalid header")
         p.header = header
         for row in m["resources"]:
             key = Key.parse(row["key"])
@@ -413,10 +413,10 @@ def build(args, ctx):
 def comment(args, ctx):
     """Copy of the package with the XML commented; the rest of the resources stay the same."""
     if args.out and not args.out.lower().endswith(".package"):
-        raise S4Error("BAD_VALUE", "--out debe ser un fichero .package", path=args.out)
+        raise S4Error("BAD_VALUE", "--out must be a .package file", path=args.out)
     path = target(args, ctx)
     if same_file(args.package, path):
-        raise S4Error("USAGE", "--out no puede ser el paquete de entrada")
+        raise S4Error("USAGE", "--out cannot be the input package")
     changes = []
     with Package.open(args.package) as p:
         own = comments.Names(stbl.parse_locale(args.locale)).add_package(p)
@@ -427,7 +427,7 @@ def comment(args, ctx):
                 try:
                     data = p.data(e)
                 except S4Error as ex:       # a damaged resource does not prevent commenting the rest
-                    ctx.warn(f"{e.key}: sin comentar ({ex.message})")
+                    ctx.warn(f"{e.key}: not commented ({ex.message})")
                     continue
                 new = annotate(data)
                 if new != data:
@@ -436,7 +436,7 @@ def comment(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "package", "paquetes .package")
+    g = group(sub, "package", ".package files")
 
     def cmd(name, func, help, pkg=True):
         p = command(g, name, func, help)
@@ -444,44 +444,44 @@ def register(sub):
             p.add_argument("package")
         return p
 
-    cmd("info", info, "resumen del paquete")
-    p = cmd("list", list_, "lista de recursos")
+    cmd("info", info, "package summary")
+    p = cmd("list", list_, "list of resources")
     add_filters(p)
     add_page(p)
-    p = cmd("get", get, "un recurso decodificado a JSON")
-    p.add_argument("selector", help="T:G:I o instancia")
+    p = cmd("get", get, "a resource decoded to JSON")
+    p.add_argument("selector", help="T:G:I or instance")
     add_page(p)
-    p = cmd("extract", extract, "extrae recursos a una carpeta (--out)")
+    p = cmd("extract", extract, "extract resources to a folder (--out)")
     p.add_argument("selector", nargs="?")
-    p.add_argument("--all", action="store_true", help="todos los recursos")
-    p.add_argument("--decoded", action="store_true", help="XML/JSON/PNG en vez del binario")
+    p.add_argument("--all", action="store_true", help="all the resources")
+    p.add_argument("--decoded", action="store_true", help="XML/JSON/PNG instead of the binary")
     add_filters(p)
     add_write(p, in_place=False,
-              out_help="carpeta de salida; con un solo selector y una ruta con extensión que no sea "
-                       "una carpeta existente, el fichero a escribir")
-    p = cmd("put", put, "pone un fichero en una clave (--package opcional: crea el paquete)", pkg=False)
+              out_help="output folder; with a single selector and a path with an extension that is not "
+                       "an existing folder, the file to write")
+    p = cmd("put", put, "put a file at a key (--package optional: creates the package)", pkg=False)
     p.add_argument("key", help="T:G:I")
-    p.add_argument("file", help="fichero o - (stdin)")
-    p.add_argument("--package", help="paquete de entrada")
+    p.add_argument("file", help="file or - (stdin)")
+    p.add_argument("--package", help="input package")
     add_write(p)
-    p = cmd("remove", remove, "borra recursos")
+    p = cmd("remove", remove, "delete resources")
     p.add_argument("selectors", nargs="*")
     add_filters(p)
     add_write(p)
-    p = cmd("merge", merge, "une paquetes", pkg=False)
+    p = cmd("merge", merge, "merge packages", pkg=False)
     p.add_argument("packages", nargs="+")
     p.add_argument("--on-conflict", choices=["error", "first", "last"], default="error")
     add_write(p, in_place=False)
-    p = cmd("diff", diff, "diferencias entre dos paquetes", pkg=False)
+    p = cmd("diff", diff, "differences between two packages", pkg=False)
     p.add_argument("a")
     p.add_argument("b")
     add_page(p, 200)
-    add_page(cmd("validate", validate, "comprueba la coherencia del paquete"), 200)
-    add_write(cmd("unpack", unpack, "paquete -> carpeta con manifest.json (--out)"), in_place=False)
-    p = cmd("comment", comment, "copia del paquete con el XML comentado (--out x.package)")
-    p.add_argument("--locale", default="en-US", help="idioma de los textos citados")
+    add_page(cmd("validate", validate, "check the consistency of the package"), 200)
+    add_write(cmd("unpack", unpack, "package -> folder with manifest.json (--out)"), in_place=False)
+    p = cmd("comment", comment, "copy of the package with the XML commented (--out x.package)")
+    p.add_argument("--locale", default="en-US", help="language of the referenced texts")
     add_comment_flags(p)
-    add_write(p, in_place=False, out_help="paquete de salida (.package)")
-    p = cmd("build", build, "carpeta con manifest.json -> paquete", pkg=False)
+    add_write(p, in_place=False, out_help="output package (.package)")
+    p = cmd("build", build, "folder with manifest.json -> package", pkg=False)
     p.add_argument("folder")
     add_write(p, in_place=False)

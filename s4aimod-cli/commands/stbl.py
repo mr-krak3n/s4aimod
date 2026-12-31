@@ -29,7 +29,7 @@ def tables(p, args, one=False, default_single=True):
     """Tables chosen by selector, --locale and --all-locales."""
     all_ = [e for e in live(p) if e.key.type == types.STBL]
     if not all_:
-        raise S4Error("RESOURCE_NOT_FOUND", "el paquete no tiene tablas de texto")
+        raise S4Error("RESOURCE_NOT_FOUND", "the package has no string tables")
     out = all_
     if args.selector:
         sel = resolve(p, args.selector, ("stbl",))
@@ -39,14 +39,14 @@ def tables(p, args, one=False, default_single=True):
         code = stbl.parse_locale(args.locale)
         out = [e for e in out if e.key.instance >> 56 == code]
         if not out:
-            raise S4Error("RESOURCE_NOT_FOUND", f"no hay tabla en {args.locale}")
+            raise S4Error("RESOURCE_NOT_FOUND", f"there is no table in {args.locale}")
     if one or (default_single and not getattr(args, "all_locales", False)):
         if len(out) > 1:
-            raise S4Error("AMBIGUOUS", "varias tablas: indica un selector, --locale o --all-locales",
+            raise S4Error("AMBIGUOUS", "several tables: give a selector, --locale or --all-locales",
                           candidates=[{"key": str(e.key), "locale": stbl.locale(e.key.instance)}
                                       for e in out[:50]])
     elif default_single and len({base_of(e.key) for e in out}) > 1:
-        raise S4Error("AMBIGUOUS", "hay varias tablas distintas: indica un selector",
+        raise S4Error("AMBIGUOUS", "there are several different tables: give a selector",
                       candidates=[{"key": str(e.key)} for e in out[:50]])
     return out
 
@@ -62,7 +62,7 @@ def hex_key(text):
     """--key: only 32-bit hexadecimal (with or without 0x); names go in --name."""
     m = re.fullmatch(r"(?:0[xX])?([0-9a-fA-F]+)", text.strip())
     if not m or int(m[1], 16) >> 32:
-        raise S4Error("BAD_VALUE", f"--key no válida: {text}", expected="hex de 32 bits (para nombres usa --name)")
+        raise S4Error("BAD_VALUE", f"invalid --key: {text}", expected="32-bit hex (for names use --name)")
     return int(m[1], 16)
 
 
@@ -71,17 +71,17 @@ def entries_of(value):
     if isinstance(value, dict):
         value = [{"name": k, "text": v} for k, v in value.items()]
     if not isinstance(value, list):
-        raise S4Error("BAD_VALUE", "se esperaba un objeto {nombre: texto} o una lista de {key|name, text}")
+        raise S4Error("BAD_VALUE", "an object {name: text} or a list of {key|name, text} was expected")
     out = []
     for r in value:
         if not isinstance(r, dict) or not isinstance(r.get("text"), str):
-            raise S4Error("BAD_VALUE", "cada entrada necesita un texto 'text'", entry=repr(r)[:200])
+            raise S4Error("BAD_VALUE", "each entry needs a 'text' text", entry=repr(r)[:200])
         k = r.get("key", r.get("name"))
         if isinstance(k, str):
             k = string_key(k)
         flags = r.get("flags", 0)
         if not isinstance(k, int) or not 0 <= k < 1 << 32 or not isinstance(flags, int) or not 0 <= flags < 256:
-            raise S4Error("BAD_VALUE", "clave o flags no válidos", entry=repr(r)[:200])
+            raise S4Error("BAD_VALUE", "invalid key or flags", entry=repr(r)[:200])
         out.append((k, flags, r["text"]))
     return out
 
@@ -128,8 +128,8 @@ def get(args, ctx):
                 out.append({"table": str(e.key), "locale": stbl.locale(e.key.instance), **row})
     if keys - found:
         if not found:
-            raise S4Error("ITEM_NOT_FOUND", "no están esas claves", keys=[f"0x{k:08X}" for k in keys])
-        ctx.warn("claves no encontradas: " + ", ".join(f"0x{k:08X}" for k in keys - found))
+            raise S4Error("ITEM_NOT_FOUND", "those keys are not there", keys=[f"0x{k:08X}" for k in keys])
+        ctx.warn("keys not found: " + ", ".join(f"0x{k:08X}" for k in keys - found))
     return page(out, args)
 
 
@@ -137,10 +137,10 @@ def set_(args, ctx):
     if args.entries is not None:
         new = entries_of(json_input(args.entries))
         if args.text is not None or args.key or args.name:
-            raise S4Error("USAGE", "--entries no se combina con --key/--name/--text")
+            raise S4Error("USAGE", "--entries cannot be combined with --key/--name/--text")
     else:
         if args.text is None or len(args.key or []) + len(args.name or []) != 1:
-            raise S4Error("USAGE", "indica --text y una --key o --name (o --entries)")
+            raise S4Error("USAGE", "give --text and one --key or --name (or --entries)")
         from .common import text_input
         new = [(_wanted_keys(args)[0], 0, text_input(args.text))]
 
@@ -160,7 +160,7 @@ def set_(args, ctx):
 def remove(args, ctx):
     keys = set(_wanted_keys(args))
     if not keys:
-        raise S4Error("USAGE", "indica --key o --name")
+        raise S4Error("USAGE", "give --key or --name")
 
     def run(p):
         changes = []
@@ -172,7 +172,7 @@ def remove(args, ctx):
                 c["removed"] = [f"0x{r[0]:08X}" for r in rows if r[0] in keys]
                 changes.append(c)
         if not changes:
-            raise S4Error("ITEM_NOT_FOUND", "no están esas claves", keys=[f"0x{k:08X}" for k in keys])
+            raise S4Error("ITEM_NOT_FOUND", "those keys are not there", keys=[f"0x{k:08X}" for k in keys])
         return changes
     return edit_package(args, ctx, args.package, run)
 
@@ -184,9 +184,9 @@ def table_key(args, name=None):
     elif name:
         inst = fnv56(name)
     else:
-        raise S4Error("USAGE", "indica --name o --instance")
+        raise S4Error("USAGE", "give --name or --instance")
     code = stbl.parse_locale(args.locale) if args.locale else inst >> 56 if args.instance is not None else 0
-    return Key(types.STBL, parse_int(args.group, 32, "grupo"), stbl.with_locale(inst, code))
+    return Key(types.STBL, parse_int(args.group, 32, "group"), stbl.with_locale(inst, code))
 
 
 def _locale_codes(args, key):
@@ -197,14 +197,14 @@ def create(args, ctx):
     key = table_key(args, args.name)
     new = entries_of(json_input(args.strings)) if args.strings else []
     if len({r[0] for r in new}) != len(new):
-        raise S4Error("BAD_VALUE", "claves de texto repetidas")
+        raise S4Error("BAD_VALUE", "repeated text keys")
 
     def run(p):
         changes = []
         for code in _locale_codes(args, key):
             k = key._replace(instance=stbl.with_locale(key.instance, code))
             if p.find(k):
-                raise S4Error("EXISTS", f"ya existe la tabla {k}", key=str(k))
+                raise S4Error("EXISTS", f"table {k} already exists", key=str(k))
             changes.append(put_change(p, k, stbl.encode(new)))
         return changes, {"table": str(key), "strings": [{"key": f"0x{k:08X}", "text": t} for k, _, t in new]}
     return edit_package(args, ctx, args.package, run)
@@ -232,7 +232,7 @@ def import_(args, ctx):
     if args.table or (doc.get("table") and args.instance is None and args.name is None):
         key = Key.parse(args.table or str(doc["table"]))
         if key.type != types.STBL:
-            raise S4Error("BAD_VALUE", "la clave de tabla no es de tipo stbl")
+            raise S4Error("BAD_VALUE", "the table key is not of type stbl")
         if args.locale:
             key = key._replace(instance=stbl.with_locale(key.instance, stbl.parse_locale(args.locale)))
     else:
@@ -253,14 +253,14 @@ def import_(args, ctx):
 def _import_tables(args, ctx, docs):
     """The multi-table JSON that `translate --external` writes."""
     if args.table or args.name or args.instance or args.locale or args.all_locales:
-        raise S4Error("USAGE", "un JSON con varias tablas no admite --table/--name/--instance/--locale/--all-locales")
+        raise S4Error("USAGE", "a JSON with several tables does not allow --table/--name/--instance/--locale/--all-locales")
     new = []
     for t in docs:
         if not isinstance(t, dict) or "table" not in t or "strings" not in t:
-            raise S4Error("BAD_VALUE", "cada tabla necesita 'table' y 'strings'")
+            raise S4Error("BAD_VALUE", "each table needs 'table' and 'strings'")
         key = Key.parse(str(t["table"]))
         if key.type != types.STBL:
-            raise S4Error("BAD_VALUE", "la clave de tabla no es de tipo stbl")
+            raise S4Error("BAD_VALUE", "the table key is not of type stbl")
         new.append((key, entries_of(t["strings"])))
 
     def run(p):
@@ -283,7 +283,7 @@ def by_base(p, selector):
         b = base_of(resolve(p, selector, ("stbl",)).key)
         groups = {b: groups[b]}
     if not groups:
-        raise S4Error("RESOURCE_NOT_FOUND", "el paquete no tiene tablas de texto")
+        raise S4Error("RESOURCE_NOT_FOUND", "the package has no string tables")
     return groups
 
 
@@ -291,15 +291,15 @@ def _external_path(args, ctx):
     """Validates the --out of `translate --external`: a .json or a separate .package."""
     path = args.out
     if args.in_place or not path:
-        raise S4Error("USAGE", "--external escribe un fichero aparte: indica --out (sin --in-place)")
+        raise S4Error("USAGE", "--external writes a separate file: give --out (without --in-place)")
     if os.path.splitext(path)[1].lower() not in (".json", ".package"):
-        raise S4Error("BAD_VALUE", "con --external, --out debe acabar en .json o .package", path=path)
+        raise S4Error("BAD_VALUE", "with --external, --out must end in .json or .package", path=path)
     if same_file(path, args.package):
-        raise S4Error("USAGE", "--out es la propia entrada")
+        raise S4Error("USAGE", "--out is the input itself")
     if os.path.isdir(path):
-        raise S4Error("BAD_VALUE", "--out es una carpeta", path=path)
+        raise S4Error("BAD_VALUE", "--out is a folder", path=path)
     if os.path.exists(path) and not (args.force or args.delta):
-        raise S4Error("EXISTS", f"ya existe: {path}", path=path)
+        raise S4Error("EXISTS", f"already exists: {path}", path=path)
     ctx.guard_write(path)
     return path
 
@@ -311,7 +311,7 @@ def _external_rows(path):
             return {e.key: rows_of(p, e) for e in live(p) if e.key.type == types.STBL}
     doc = json_input("@" + path)
     if not isinstance(doc, dict) or not isinstance(doc.get("tables"), list):
-        raise S4Error("BAD_FORMAT", "no es un JSON de traducciones", path=path)
+        raise S4Error("BAD_FORMAT", "it is not a translations JSON", path=path)
     with guard(path):
         return {Key.parse(t["table"]): entries_of(t["strings"]) for t in doc["tables"]}
 
@@ -325,10 +325,10 @@ def _source_code(by, wanted, key, ctx):
     elif len(by) == 1:
         code = next(iter(by))
     else:
-        raise S4Error("AMBIGUOUS", "la tabla no tiene en-US: indica el idioma de origen con --from",
+        raise S4Error("AMBIGUOUS", "the table has no en-US: give the source language with --from",
                       candidates=[{"key": str(e.key), "locale": stbl.locale(e.key.instance)} for e in by.values()])
     if wanted is not None:
-        ctx.warn(f"la tabla {key} no tiene {stbl.LOCALES[wanted]}; se traduce la de "
+        ctx.warn(f"table {key} has no {stbl.LOCALES[wanted]}; translating from "
                  f"{stbl.locale(code << 56)}")
     return code
 
@@ -350,7 +350,7 @@ def _translate_all(texts, source, to, ctx):
     if errors:
         if not out:
             raise errors[0]
-        ctx.warn(f"{len(texts) - len(out)} textos sin traducir ({errors[0].message}); repite con --delta")
+        ctx.warn(f"{len(texts) - len(out)} texts not translated ({errors[0].message}); repeat with --delta")
     return out
 
 
@@ -358,7 +358,7 @@ def translate(args, ctx):
     dest = translator.locale_code(args.to)
     wanted = None if args.source == "auto" else translator.locale_code(args.source)
     if wanted == dest:
-        raise S4Error("USAGE", "el idioma de origen y el de destino son el mismo")
+        raise S4Error("USAGE", "the source and target languages are the same")
     path = _external_path(args, ctx) if args.external else target(args, ctx, args.package)
 
     with Package.open(args.package) as p:
@@ -407,8 +407,8 @@ def translate(args, ctx):
                            "pending" if dry else "translated": len(todo) if dry else count,
                            "skipped": len(done), **({} if dry else {"failed": failed})})
         if gendered:
-            ctx.warn(f"{gendered} textos llevan tokens de género ({{M0.…}}{{F0.…}}): su contenido "
-                     "no se ha traducido; revísalos")
+            ctx.warn(f"{gendered} texts have gender tokens ({{M0.…}}{{F0.…}}): their content "
+                     "has not been translated; check them")
 
         extra = {"to": stbl.LOCALES[dest], "external": args.external}
         if not args.external:
@@ -421,8 +421,8 @@ def translate(args, ctx):
                                               "strings": stbl_rows(out)} for k, out in tables_]})
             return finish(args, ctx, path, report, lambda x: atomic_write(x, data), **extra)
         if shadowed:
-            ctx.warn(f"el paquete original ya tiene tablas en {stbl.LOCALES[dest]}: instalados los dos, el juego "
-                     "solo usará una; para asegurarte, reconstruye sin --external")
+            ctx.warn(f"the original package already has tables in {stbl.LOCALES[dest]}: with both installed, the game "
+                     "will only use one; to be sure, rebuild without --external")
         with Package() as separate:
             for key, out in tables_:
                 separate.put(key, stbl.encode(out))
@@ -445,7 +445,7 @@ def locales(args, ctx):
         changes = []
         for (grp, inst), by in analyse(p).items():
             if source not in by:
-                ctx.warn(f"la tabla {inst:014X} no tiene {args.source}; se omite")
+                ctx.warn(f"table {inst:014X} has no {args.source}; skipped")
                 continue
             data = p.data(by[source])
             for code in stbl.LOCALES:
@@ -456,66 +456,66 @@ def locales(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "stbl", "tablas de texto")
+    g = group(sub, "stbl", "string tables")
 
     def cmd(name, func, help, pkg=True, selector=True, locale=True):
         p = command(g, name, func, help)
         if pkg:
             p.add_argument("package")
         if selector:
-            p.add_argument("selector", nargs="?", help="tabla (T:G:I o instancia)")
+            p.add_argument("selector", nargs="?", help="table (T:G:I or instance)")
         if locale:
-            p.add_argument("--locale", help="idioma, p. ej. es-ES")
+            p.add_argument("--locale", help="language, e.g. es-ES")
         return p
 
     def keys(p):
-        p.add_argument("--key", action="append", help="clave hex de 32 bits, con o sin 0x (repetible)")
-        p.add_argument("--name", action="append", help="nombre cuyo fnv32 es la clave (repetible)")
+        p.add_argument("--key", action="append", help="32-bit hex key, with or without 0x (repeatable)")
+        p.add_argument("--name", action="append", help="name whose fnv32 is the key (repeatable)")
 
-    add_page(cmd("list", list_, "tablas del paquete", selector=False, locale=False))
-    p = cmd("get", get, "textos")
+    add_page(cmd("list", list_, "tables of the package", selector=False, locale=False))
+    p = cmd("get", get, "texts")
     keys(p)
-    p.add_argument("--contains", help="filtra por texto")
+    p.add_argument("--contains", help="filter by text")
     add_page(p)
-    p = cmd("set", set_, "cambia o añade textos")
+    p = cmd("set", set_, "change or add texts")
     keys(p)
-    p.add_argument("--text", help="texto, @fichero o -")
-    p.add_argument("--entries", help='JSON {"nombre|0x…": texto}, @fichero o -')
+    p.add_argument("--text", help="text, @file or -")
+    p.add_argument("--entries", help='JSON {"name|0x…": text}, @file or -')
     p.add_argument("--all-locales", action="store_true")
     add_write(p)
-    p = cmd("remove", remove, "borra textos")
+    p = cmd("remove", remove, "delete texts")
     keys(p)
     p.add_argument("--all-locales", action="store_true")
     add_write(p)
 
     def new_table(p):
-        p.add_argument("--instance", help="instancia de la tabla (hex o d:)")
+        p.add_argument("--instance", help="table instance (hex or d:)")
         p.add_argument("--group", default="0")
-        p.add_argument("--package", help="paquete de entrada (sin él se crea)")
-        p.add_argument("--all-locales", action="store_true", help="la tabla en todos los idiomas")
+        p.add_argument("--package", help="input package (created if omitted)")
+        p.add_argument("--all-locales", action="store_true", help="the table in all languages")
         add_write(p)
 
-    p = cmd("create", create, "tabla nueva", pkg=False, selector=False)
-    p.add_argument("--name", help="nombre: instancia = fnv56(nombre)")
-    p.add_argument("--strings", help='JSON {"nombre|0x…": texto}, @fichero o -')
+    p = cmd("create", create, "new table", pkg=False, selector=False)
+    p.add_argument("--name", help="name: instance = fnv56(name)")
+    p.add_argument("--strings", help='JSON {"name|0x…": text}, @file or -')
     new_table(p)
-    p = cmd("export", export, "tabla a JSON (sin --out la devuelve)")
+    p = cmd("export", export, "table to JSON (returned without --out)")
     add_write(p, in_place=False)
-    p = cmd("import", import_, "JSON a tabla", pkg=False, selector=False)
-    p.add_argument("json", help="JSON, @fichero o -")
-    p.add_argument("--table", help="clave T:G:I de la tabla destino")
-    p.add_argument("--name", help="nombre: instancia = fnv56(nombre)")
+    p = cmd("import", import_, "JSON to table", pkg=False, selector=False)
+    p.add_argument("json", help="JSON, @file or -")
+    p.add_argument("--table", help="T:G:I key of the target table")
+    p.add_argument("--name", help="name: instance = fnv56(name)")
     p.add_argument("--mode", choices=["replace", "merge"], default="merge")
     new_table(p)
-    p = cmd("locales", locales, "idiomas presentes; --fill replica a todos", locale=False)
+    p = cmd("locales", locales, "languages present; --fill copies to all", locale=False)
     p.add_argument("--fill", action="store_true")
-    p.add_argument("--from", dest="source", default="en-US", help="idioma de origen")
-    p.add_argument("--overwrite", action="store_true", help="también las que ya existen")
+    p.add_argument("--from", dest="source", default="en-US", help="source language")
+    p.add_argument("--overwrite", action="store_true", help="also those that already exist")
     add_write(p)
-    p = cmd("translate", translate, "traduce los textos (se envían a Google Translate)", locale=False)
-    p.add_argument("--to", required=True, help="idioma de destino, p. ej. es-ES, es o spanish")
-    p.add_argument("--from", dest="source", default="auto", help="idioma de origen (por defecto: auto)")
-    p.add_argument("--delta", action="store_true", help="salta lo que ya está traducido")
+    p = cmd("translate", translate, "translate the texts (they are sent to Google Translate)", locale=False)
+    p.add_argument("--to", required=True, help="target language, e.g. es-ES, es or spanish")
+    p.add_argument("--from", dest="source", default="auto", help="source language (default: auto)")
+    p.add_argument("--delta", action="store_true", help="skip what is already translated")
     p.add_argument("--external", action="store_true",
-                   help="no reconstruye el paquete: --out .json o .package solo con las traducciones")
+                   help="do not rebuild the package: --out .json or .package with the translations only")
     add_write(p)

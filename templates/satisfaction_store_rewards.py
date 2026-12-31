@@ -29,7 +29,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -47,7 +47,7 @@ def _inject(manager):
                 })
         SatisfactionTracker.SATISFACTION_STORE_ITEMS = FrozenAttributeDict(items)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

@@ -7,15 +7,15 @@ import sys
 from .core.errors import S4Error
 
 KEYS = {
-    "game_folder": "Carpeta del juego (solo lectura: nunca se escribe en ella)",
-    "mods_folder": "Carpeta Mods del usuario (destino de `project install`)",
-    "creator_name": "Nombre de creador para proyectos y scripts",
-    "python37": "python.exe de Python 3.7 (compile/decompile)",
-    "python37_stdlib": "Librería estándar de 3.7 si la instalación base falta (p. ej. EA/base.zip/lib)",
-    "unpyc3": "Ruta a otro unpyc3.py, en vez del incluido",
-    "ffmpeg": "Ruta a ffmpeg.exe, si no está en el PATH (exportar audio a WAV)",
-    "blender": "Ruta a blender.exe, si no está en el PATH ni en su carpeta habitual (mallas)",
-    "index_path": "Base de datos SQLite de `index`",
+    "game_folder": "Game folder (read-only: never written to)",
+    "mods_folder": "The user's Mods folder (destination of `project install`)",
+    "creator_name": "Creator name for projects and scripts",
+    "python37": "python.exe of Python 3.7 (compile/decompile)",
+    "python37_stdlib": "3.7 standard library if the base installation lacks it (e.g. EA/base.zip/lib)",
+    "unpyc3": "Path to another unpyc3.py, instead of the bundled one",
+    "ffmpeg": "Path to ffmpeg.exe, if it is not on the PATH (export audio to WAV)",
+    "blender": "Path to blender.exe, if it is not on the PATH nor in its usual folder (meshes)",
+    "index_path": "SQLite database of `index`",
 }
 UNPYC3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor", "unpyc3", "unpyc3.py")
 PATH_KEYS = [k for k in KEYS if k != "creator_name"]
@@ -69,9 +69,9 @@ def tool(values, key):
 
 def tool_fix(key):
     """Command that fixes a missing tool."""
-    return {"ffmpeg": "winget install Gyan.FFmpeg (o s4aimod-cli config set ffmpeg RUTA)",
-            "blender": "winget install BlenderFoundation.Blender (o s4aimod-cli config set blender RUTA)",
-            "unpyc3": "s4aimod-cli config unset unpyc3"}.get(key, f"s4aimod-cli config set {key} RUTA")
+    return {"ffmpeg": "winget install Gyan.FFmpeg (or s4aimod-cli config set ffmpeg PATH)",
+            "blender": "winget install BlenderFoundation.Blender (or s4aimod-cli config set blender PATH)",
+            "unpyc3": "s4aimod-cli config unset unpyc3"}.get(key, f"s4aimod-cli config set {key} PATH")
 
 
 def load(path):
@@ -81,7 +81,7 @@ def load(path):
         with open(path, encoding="utf-8-sig") as f:
             d = json.load(f)
     except (ValueError, RecursionError) as e:
-        raise S4Error("BAD_FORMAT", f"configuración no válida: {e}", path=path) from None
+        raise S4Error("BAD_FORMAT", f"invalid configuration: {e}", path=path) from None
     if not isinstance(d, dict) or not all(isinstance(v, str) for v in d.values()):
-        raise S4Error("BAD_FORMAT", "la configuración debe ser un objeto de textos", path=path)
+        raise S4Error("BAD_FORMAT", "the configuration must be an object of strings", path=path)
     return d

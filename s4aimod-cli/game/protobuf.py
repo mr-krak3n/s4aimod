@@ -43,8 +43,8 @@ def _varint(data, pos, end):
             return result & _M64, pos
         shift += 7
         if shift > 63:
-            raise _bad("varint demasiado largo", offset=pos)
-    raise _bad("varint truncado", offset=pos)
+            raise _bad("varint too long", offset=pos)
+    raise _bad("truncated varint", offset=pos)
 
 
 def _scan(data, pos, end):
@@ -57,7 +57,7 @@ def _scan(data, pos, end):
             key, pos = _varint(data, pos, end)
         num, wire = key >> 3, key & 7
         if not num:
-            raise _bad("número de campo 0", offset=pos)
+            raise _bad("field number 0", offset=pos)
         if wire == 0:
             if pos < end and data[pos] < 0x80:
                 value = data[pos]
@@ -71,17 +71,17 @@ def _scan(data, pos, end):
             else:
                 size, pos = _varint(data, pos, end)
             if size > end - pos:
-                raise _bad("campo truncado", offset=pos, size=size)
+                raise _bad("truncated field", offset=pos, size=size)
             value = (pos, pos + size)
             pos += size
         elif wire in (1, 5):
             size = 8 if wire == 1 else 4
             if size > end - pos:
-                raise _bad("valor fijo truncado", offset=pos)
+                raise _bad("truncated fixed value", offset=pos)
             value = int.from_bytes(data[pos:pos + size], "little")
             pos += size
         else:
-            raise _bad(f"tipo de cable {wire} no válido", offset=pos)
+            raise _bad(f"invalid wire type {wire}", offset=pos)
         yield num, wire, value
 
 
@@ -133,25 +133,25 @@ def _parts(data, span):
 def _text(data, parts, num, default=None):
     if num not in parts:
         if default is None:
-            raise _bad("descriptor sin nombre")
+            raise _bad("descriptor without name")
         return default
     value = parts[num][-1]
     if not isinstance(value, tuple):
-        raise _bad("descriptor mal formado")
+        raise _bad("malformed descriptor")
     return data[value[0]:value[1]].decode("utf-8", "replace")
 
 
 def _number(parts, num, default=None):
     value = parts[num][-1] if num in parts else default
     if not isinstance(value, int):
-        raise _bad("descriptor mal formado")
+        raise _bad("malformed descriptor")
     return value
 
 
 def _spans(parts, num):
     spans = parts.get(num, ())
     if not all(isinstance(s, tuple) for s in spans):
-        raise _bad("descriptor mal formado")
+        raise _bad("malformed descriptor")
     return spans
 
 
@@ -168,7 +168,7 @@ class Schema:
     @classmethod
     def from_zip(cls, path):
         if not os.path.isfile(path):
-            raise S4Error("FILE_NOT_FOUND", f"No existe {path}", path=str(path))
+            raise S4Error("FILE_NOT_FOUND", f"{path} does not exist", path=str(path))
         blobs, total = [], 0
         try:
             with zipfile.ZipFile(path) as z:
@@ -177,14 +177,14 @@ class Schema:
                         continue
                     total += info.file_size
                     if info.file_size > scripts.MAX_MEMBER or total > scripts.MAX_TOTAL:
-                        raise _bad("esquemas demasiado grandes", path=str(path))
+                        raise _bad("schemas too large", path=str(path))
                     blobs.extend(_blobs(scripts.load_pyc(z.read(info), info.filename)))
         except OSError as e:
-            raise S4Error("IO", f"No se puede leer {path}: {e}", path=str(path)) from None
+            raise S4Error("IO", f"Cannot read {path}: {e}", path=str(path)) from None
         except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError, ValueError) as e:
-            raise _bad(f"zip no válido ({type(e).__name__})", path=str(path)) from None
+            raise _bad(f"invalid zip ({type(e).__name__})", path=str(path)) from None
         if not blobs:
-            raise _bad("el zip no contiene esquemas", path=str(path))
+            raise _bad("the zip contains no schemas", path=str(path))
         return cls.from_descriptors(blobs)
 
     @classmethod
@@ -200,12 +200,12 @@ class Schema:
                 schema._enum(data, span, package)
         schema._extend(extensions)
         if not schema.messages:
-            raise _bad("no hay esquemas")
+            raise _bad("there are no schemas")
         return schema
 
     def _message(self, data, span, prefix, depth, extensions):
         if depth > MAX_DEPTH:
-            raise _bad("demasiado anidamiento")
+            raise _bad("nesting too deep")
         parts = _parts(data, span)
         name = _text(data, parts, 1)
         name = f"{prefix}.{name}" if prefix else name
@@ -248,7 +248,7 @@ class Schema:
         try:
             return self.messages[name]
         except KeyError:
-            raise S4Error("UNSUPPORTED", f"El mensaje {name} no está en los esquemas", message_name=name) from None
+            raise S4Error("UNSUPPORTED", f"Message {name} is not in the schemas", message_name=name) from None
 
 
 def _blobs(code):
@@ -275,7 +275,7 @@ class Message:
 
     def __init__(self, schema, definition, data, start, end, level):
         if level > MAX_DEPTH:
-            raise _bad("demasiado anidamiento")
+            raise _bad("nesting too deep")
         self.name = definition.name
         self._schema, self._def, self._data, self._level = schema, definition, data, level
         self._values, self._cache = {}, {}
@@ -289,7 +289,7 @@ class Message:
             if wire != field.wire:
                 packed = wire == 2 and field.repeated and field.wire is not None
                 if not packed:
-                    raise _bad(f"{self.name}.{field.name}: tipo de cable {wire} inesperado")
+                    raise _bad(f"{self.name}.{field.name}: unexpected wire type {wire}")
                 if value[0] == value[1]:
                     continue
             if num in values:
@@ -302,7 +302,7 @@ class Message:
         try:
             return self._def.by_name[name]
         except KeyError:
-            raise S4Error("UNSUPPORTED", f"{self.name} no tiene el campo {name}",
+            raise S4Error("UNSUPPORTED", f"{self.name} has no field {name}",
                           message_name=self.name, field=name) from None
 
     def has(self, field):
@@ -339,7 +339,7 @@ class Message:
         try:
             return _CONVERT[kind](value)
         except KeyError:
-            raise S4Error("UNSUPPORTED", f"{self.name}.{field.name}: tipo {kind} no soportado") from None
+            raise S4Error("UNSUPPORTED", f"{self.name}.{field.name}: unsupported type {kind}") from None
 
     def _list(self, field, raw):
         if field.wire == 2 or field.wire is None:
@@ -357,7 +357,7 @@ class Message:
             else:
                 size = 8 if wire == 1 else 4
                 if (end - pos) % size:
-                    raise _bad(f"{self.name}.{field.name}: lista empaquetada truncada")
+                    raise _bad(f"{self.name}.{field.name}: truncated packed list")
                 out.extend(convert(int.from_bytes(data[p:p + size], "little")) for p in range(pos, end, size))
         return out
 
@@ -415,7 +415,7 @@ class Editor:
 
     def __init__(self, schema, name, data, _level=0):
         if _level > MAX_DEPTH:
-            raise _bad("demasiado anidamiento")
+            raise _bad("nesting too deep")
         self._schema, self._def, self._level = schema, schema._definition(name), _level
         data, start = bytes(data), 0
         self._entries = []                  # [number, bytes of the whole field, value, Editor, wire type]
@@ -428,12 +428,12 @@ class Editor:
         try:
             return self._def.by_name[name]
         except KeyError:
-            raise S4Error("UNSUPPORTED", f"{self._def.name} no tiene el campo {name}",
+            raise S4Error("UNSUPPORTED", f"{self._def.name} has no field {name}",
                           message_name=self._def.name, field=name) from None
 
     def _child(self, field, entry):
         if entry[4] != 2:
-            raise _bad(f"{self._def.name}.{field.name}: tipo de cable {entry[4]} inesperado")
+            raise _bad(f"{self._def.name}.{field.name}: unexpected wire type {entry[4]}")
         if entry[3] is None:
             entry[3] = Editor(self._schema, field.ref, entry[2], self._level + 1)
         return entry[3]
@@ -442,14 +442,14 @@ class Editor:
         """Editors of a message-type field, one per occurrence."""
         f = self._field(name)
         if f.type != MESSAGE:
-            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} no es un mensaje", field=name)
+            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} is not a message", field=name)
         return [self._child(f, e) for e in self._entries if e[0] == f.number]
 
     def set(self, name, value):
         """Sets the value of a simple field; if absent, adds it."""
         f = self._field(name)
         if f.repeated or f.type in (MESSAGE, SINT32, SINT64) or f.wire is None:
-            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} no se puede escribir", field=name)
+            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} cannot be written", field=name)
         if f.wire == 2:
             value = value.encode("utf-8") if isinstance(value, str) else bytes(value)
         elif f.type in (FLOAT, DOUBLE):
@@ -472,7 +472,7 @@ class Editor:
         """Replaces a list of unsigned integers and writes it packed."""
         f = self._field(name)
         if not f.repeated or f.type not in (UINT64, UINT32, FIXED64):
-            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} no se puede escribir", field=name)
+            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} cannot be written", field=name)
         self._entries = [e for e in self._entries if e[0] != f.number]
         if values:
             body = b"".join(_pack_varint(v) if f.wire == 0 else v.to_bytes(8, "little") for v in values)
@@ -482,7 +482,7 @@ class Editor:
         """Adds a message (empty, or that of `data`) to a repeated field and returns its editor."""
         f = self._field(name)
         if f.type != MESSAGE or not f.repeated:
-            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} no es una lista de mensajes", field=name)
+            raise S4Error("UNSUPPORTED", f"{self._def.name}.{name} is not a list of messages", field=name)
         data = bytes(data)
         entry = [f.number, _pack(f.number, 2, data), data, None, 2]
         self._insert(entry)
@@ -556,7 +556,7 @@ def _scan_ends(data):
 def _unpack_list(data, wire):
     out, pos = [], 0
     if wire == 1 and len(data) % 8:
-        raise _bad("lista empaquetada truncada")
+        raise _bad("truncated packed list")
     while pos < len(data):
         if wire == 0:
             v, pos = _varint(data, pos, len(data))

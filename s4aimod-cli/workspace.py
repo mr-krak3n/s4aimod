@@ -17,12 +17,12 @@ def find():
 def require():
     root = find()
     if root is None:
-        raise S4Error("NOT_A_WORKSPACE", "el workspace no está creado; créalo con `s4aimod-cli workspace init`", path=ROOT)
+        raise S4Error("NOT_A_WORKSPACE", "the workspace has not been created; create it with `s4aimod-cli workspace init`", path=ROOT)
     return root
 
 
 def require_repo():
     """The tool must run from its repository, not from a copy in site-packages."""
     if not os.path.isfile(os.path.join(REPO, "pyproject.toml")):
-        raise S4Error("NOT_A_WORKSPACE", "s4aimod-cli no se ejecuta desde su repositorio: "
-                      'instálalo desde él con `python -m pip install -e ".[all]"`', path=REPO)
+        raise S4Error("NOT_A_WORKSPACE", "s4aimod-cli is not running from its repository: "
+                      'install it from there with `python -m pip install -e ".[all]"`', path=REPO)

@@ -25,16 +25,16 @@ def _find(ix, sel):
         key = None
     if key:
         if key.type != types.OBJD:
-            raise S4Error("BAD_VALUE", f"{key} no es una definición de objeto", key=str(key))
+            raise S4Error("BAD_VALUE", f"{key} is not an object definition", key=str(key))
         hits = [i for i in search(instance=key.instance) if Key.parse(i["key"]) == key]
     else:
         hits = search(instance=parse_int(sel, 64, "instancia")) if is_instance(sel) else []
         hits = hits or [i for i in search(name=sel) if i["name"] == sel]       # a Name can look like hex
     found = {i["key"]: i for i in hits}
     if not found:
-        raise S4Error("RESOURCE_NOT_FOUND", f"no hay ningún objeto del juego que sea: {sel}", selector=sel)
+        raise S4Error("RESOURCE_NOT_FOUND", f"no game object is: {sel}", selector=sel)
     if len(found) > 1:
-        raise S4Error("AMBIGUOUS", f"varios objetos coinciden con: {sel}",
+        raise S4Error("AMBIGUOUS", f"several objects match: {sel}",
                       candidates=[{"key": k, "type": i["type"], "name": i["name"], "package": i["package"]}
                                   for k, i in list(found.items())[:50]])
     return Key.parse(next(iter(found)))
@@ -59,17 +59,17 @@ def _own_tuning(ix, ctx, read, source, name):
     """(s, XML with the new name, SimData or None) from the tuning of the original object."""
     data = read(source)
     if data is None:
-        raise S4Error("RESOURCE_NOT_FOUND", f"{source} no se puede leer del juego", key=str(source))
+        raise S4Error("RESOURCE_NOT_FOUND", f"{source} cannot be read from the game", key=str(source))
     with guard(str(source)):
         old = objects.Objd(data).as_dict().get("TuningId", 0) & 0xFFFFFFFFFFFFFFFF
     if not old:
-        raise S4Error("RESOURCE_NOT_FOUND", f"{source} no cita ningún tuning", key=str(source))
+        raise S4Error("RESOURCE_NOT_FOUND", f"{source} references no tuning", key=str(source))
     xml, info = ix.tuning_xml(old, "object")
     if info["source"] != "game":
-        raise S4Error("RESOURCE_NOT_FOUND", f"el tuning {old} no está en el juego", s=str(old))
+        raise S4Error("RESOURCE_NOT_FOUND", f"tuning {old} is not in the game", s=str(old))
     if info.get("superseded_by"):
-        ctx.warn("el tuning solo está en un combined tuning que una actualización del juego sustituye sin él "
-                 f"({info['superseded_by']}): es probable que el juego ya no lo use")
+        ctx.warn("the tuning is only in a combined tuning that a game update replaces without it "
+                 f"({info['superseded_by']}): the game probably no longer uses it")
     s = high_bit64(name)
     with guard(f"tuning {old}"):
         root = tuning.parse(xml)
@@ -79,7 +79,7 @@ def _own_tuning(ix, ctx, read, source, name):
     tid = types.TUNING_IDS["object"]
     sim = read(Key(types.SIMDATA, types.simdata_group(tid), old))
     if sim is not None:
-        with guard(f"SimData de {old}"):
+        with guard(f"SimData of {old}"):
             doc = simdata.decode(sim)
             if len(doc["instances"]) == 1:
                 doc["instances"][0]["name"] = name
@@ -121,7 +121,7 @@ def _commented(args, ctx, folder, xml, instance, strings):
         with commenter(args, ctx, own) as annotate:
             return annotate(xml)
     except Exception as e:                      # a comment never prevents cloning
-        ctx.warn(f"sin comentarios: {e}")
+        ctx.warn(f"without comments: {e}")
         return xml
 
 
@@ -130,9 +130,9 @@ def clone(args, ctx):
     folder = os.path.abspath(args.project)
     manifest, _ = _manifest(folder)
     if not args.name.strip() or not args.name.isprintable():
-        raise S4Error("BAD_VALUE", "--name no puede estar vacío ni llevar caracteres de control")
+        raise S4Error("BAD_VALUE", "--name cannot be empty nor contain control characters")
     if args.price is not None and not 0 <= args.price < 1 << 32:
-        raise S4Error("BAD_VALUE", f"--price fuera de rango: {args.price}")
+        raise S4Error("BAD_VALUE", f"--price out of range: {args.price}")
     stbl.parse_locale(args.locale)
     seed = f"{manifest['creator']}:{args.name}"
     slug = _file_slug(folder, args.name, seed)
@@ -166,10 +166,10 @@ def clone(args, ctx):
            if os.path.splitext(p)[1].lower() in (".png", ".dds")}
     for key, data in made.images.items():
         if key in own and args.force:       # two files with the same key would break the build
-            ctx.warn(f"se conserva tu textura y no se escribe la copia: {own[key]}")
+            ctx.warn(f"your texture is kept and the copy is not written: {own[key]}")
             continue
         if key in own:
-            raise S4Error("EXISTS", f"ya existe: {own[key]}", path=own[key])
+            raise S4Error("EXISTS", f"already exists: {own[key]}", path=own[key])
         files[f"images/{str(key).replace(':', '_')}.dst"] = data
     title = args.name if args.title is None else args.title
     strings = [(made.name_key, title), (made.description_key, args.description)]
@@ -185,11 +185,11 @@ def clone(args, ctx):
         ctx.guard_write(path)
         exists = os.path.exists(path)
         if exists and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {path}", path=path)
+            raise S4Error("EXISTS", f"already exists: {path}", path=path)
         changes.append({"action": "replace" if exists else "create", "file": rel, "size": len(data)})
     stale = _leftovers(folder, files, made.key.instance, slug)
     if stale and not args.force:
-        raise S4Error("EXISTS", f"ya hay recursos de otro clon con ese nombre: {stale[0]}", path=stale[0])
+        raise S4Error("EXISTS", f"there are already resources of another clone with that name: {stale[0]}", path=stale[0])
     for rel in stale:
         ctx.guard_write(os.path.join(folder, rel))
         changes.append({"action": "delete", "file": rel})
@@ -213,17 +213,17 @@ def clone(args, ctx):
 
 
 def register(sub):
-    p = command(sub, "clone", clone, "copia un objeto del juego a un proyecto, con claves nuevas")
-    p.add_argument("object", help="T:G:I, instancia o Name exacto del OBJD")
-    p.add_argument("--project", required=True, help="carpeta del proyecto")
-    p.add_argument("--name", required=True, help="nombre del objeto nuevo")
+    p = command(sub, "clone", clone, "copy a game object into a project, with new keys")
+    p.add_argument("object", help="T:G:I, instance or exact Name of the OBJD")
+    p.add_argument("--project", required=True, help="project folder")
+    p.add_argument("--name", required=True, help="name of the new object")
     p.add_argument("--price", type=int)
-    p.add_argument("--title", help="nombre en el catálogo (por defecto, --name)")
+    p.add_argument("--title", help="name in the catalog (default: --name)")
     p.add_argument("--description", default="")
     p.add_argument("--locale", default="en-US")
-    p.add_argument("--own-tuning", action="store_true", help="copia también el tuning (y su SimData)")
-    p.add_argument("--no-textures", action="store_true", help="sigue citando las texturas originales")
-    p.add_argument("--db", help="fichero del índice")
+    p.add_argument("--own-tuning", action="store_true", help="also copy the tuning (and its SimData)")
+    p.add_argument("--no-textures", action="store_true", help="keep referencing the original textures")
+    p.add_argument("--db", help="index file")
     add_comment_flags(p, db=False)
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")

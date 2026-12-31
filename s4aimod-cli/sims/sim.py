@@ -101,9 +101,9 @@ def read(sim, schema):
 
 def _number(value, where, low=None, high=None):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise _bad(where, "debe ser un número")
+        raise _bad(where, "must be a number")
     if low is not None and not low <= value <= high:
-        raise _bad(where, f"debe estar entre {low} y {high}")
+        raise _bad(where, f"must be between {low} and {high}")
     return float(value)
 
 
@@ -111,7 +111,7 @@ def _integer(value, where, bits=64):
     if isinstance(value, str) and re.fullmatch(r"0x[0-9a-fA-F]{1,16}", value):
         value = int(value, 16)
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 1 << bits:
-        raise _bad(where, "debe ser un entero o un texto 0x…")
+        raise _bad(where, "must be an integer or a 0x… string")
     return value
 
 
@@ -124,16 +124,16 @@ def _key(value, where):
 
 def _object(value, where, keys):
     if not isinstance(value, dict):
-        raise _bad(where, "debe ser un objeto")
+        raise _bad(where, "must be an object")
     extra = [k for k in value if k not in keys]
     if extra:
-        raise _bad(f"{where}.{extra[0]}", "campo desconocido")
+        raise _bad(f"{where}.{extra[0]}", "unknown field")
     return value
 
 
 def _list(value, where):
     if not isinstance(value, list):
-        raise _bad(where, "debe ser una lista")
+        raise _bad(where, "must be a list")
     return value
 
 
@@ -204,14 +204,14 @@ class _Sim:
     def outfit(self, index, category, parts, where):
         message = self.old.get("outfits").get("outfits") if self.old.has("outfits") else []
         if not 0 <= index < len(message):
-            raise _bad(where + ".index", f"el sim tiene {len(message)} conjuntos (0 a {len(message) - 1})")
+            raise _bad(where + ".index", f"the sim has {len(message)} outfits (0 to {len(message) - 1})")
         if category is not None and category != message[index].get("category", 0):
-            raise _bad(where + ".category", "no se puede cambiar")
+            raise _bad(where + ".category", "cannot be changed")
         if parts is None:
             return
         old = _outfit_parts(message[index])
         if old is None:
-            raise S4Error("UNSUPPORTED", f"{where}: las listas de piezas no van a la par", field=where)
+            raise S4Error("UNSUPPORTED", f"{where}: the part lists do not match up", field=where)
         full = {name: [p.get(name, default) for p in parts] for name, _, _, default in _PARTS}
         if full == {name: [p.get(name, default) for p in old] for name, _, _, default in _PARTS}:
             return
@@ -223,7 +223,7 @@ class _Sim:
                 if present or any(v != default for v in full[name]):
                     holder[-1].set_list(inner, full[name])
             elif any(v != default for v in full[name]):
-                raise S4Error("UNSUPPORTED", f"{where}: el conjunto original no lleva {name}", field=where)
+                raise S4Error("UNSUPPORTED", f"{where}: the original outfit does not wear {name}", field=where)
         self.changes.append(f"outfits.{index}")
 
 
@@ -234,11 +234,11 @@ def _parts(value, where):
         _object(p, at, [c[0] for c in _PARTS])
         for need in ("id", "body_type"):
             if need not in p:
-                raise _bad(f"{at}.{need}", "falta")
+                raise _bad(f"{at}.{need}", "missing")
         out.append({k: _integer(v, f"{at}.{k}", 32 if k in ("body_type", "layer_id") else 64) for k, v in p.items()})
     types = [p["body_type"] for p in out]
     if len(set(types)) != len(types):
-        raise _bad(where, "hay dos piezas con el mismo body_type")
+        raise _bad(where, "there are two parts with the same body_type")
     return out
 
 
@@ -246,11 +246,11 @@ def _apply(sim, doc, where):
     current = read(sim.old, sim.schema)
     for k in _FIXED:
         if k in doc and doc[k] != current.get(k):
-            raise _bad(f"{where}.{k}", "no se puede cambiar")
+            raise _bad(f"{where}.{k}", "cannot be changed")
     for field in ("first_name", "last_name"):
         if field in doc:
             if not isinstance(doc[field], str):
-                raise _bad(f"{where}.{field}", "debe ser un texto")
+                raise _bad(f"{where}.{field}", "must be a string")
             if doc[field] != current[field]:
                 sim.scalar(field, doc[field], field)
                 if sim.old.get(field + "_key"):
@@ -270,7 +270,7 @@ def _apply(sim, doc, where):
         at = f"{where}.physique"
         values = [_number(v, at, 0, 1) for v in _list(doc["physique"], at)]
         if len(values) != len(current["physique"]):
-            raise _bad(at, f"debe tener {len(current['physique'])} números")
+            raise _bad(at, f"must have {len(current['physique'])} numbers")
         if values != current["physique"]:
             sim.scalar("physique", "".join("%.3f," % v for v in values), "physique", True)
     face = _object(doc.get("face", {}), f"{where}.face", ("sculpts", "modifiers"))
@@ -279,17 +279,17 @@ def _apply(sim, doc, where):
     if "sculpts" in face:
         sculpts = [_key(k, f"{where}.face.sculpts") for k in _list(face["sculpts"], f"{where}.face.sculpts")]
         if len(set(sculpts)) != len(sculpts):
-            raise _bad(f"{where}.face.sculpts", "hay claves repetidas")
+            raise _bad(f"{where}.face.sculpts", "there are repeated keys")
     wanted = {}
     for field, part, label in (("face_modifiers", face, "face"), ("body_modifiers", body, "body")):
         at, rows = f"{where}.{label}.modifiers", {}
         values = part.get("modifiers", {})
         if not isinstance(values, dict):
-            raise _bad(at, "debe ser un objeto")
+            raise _bad(at, "must be an object")
         for k, v in values.items():
             key = _key(k, f"{at}.{k}")
             if key in rows:
-                raise _bad(f"{at}.{k}", "clave repetida")
+                raise _bad(f"{at}.{k}", "repeated key")
             rows[key] = None if v is None else _number(v, f"{at}.{k}", 0, 1)
         wanted[field] = rows
     sim.look(sculpts, wanted)
@@ -307,8 +307,8 @@ def _apply(sim, doc, where):
         attributes = sim.old.get("attributes") if sim.old.has("attributes") else None
         tracker = attributes.get("occult_tracker") if attributes is not None else None
         if tracker is not None and tracker.get("occult_sim_infos"):
-            raise S4Error("UNSUPPORTED", f"{where}: el sim tiene varias formas (ocultas); solo se pueden cambiar "
-                                         "su nombre y su voz", field=where)
+            raise S4Error("UNSUPPORTED", f"{where}: the sim has several (occult) forms; only its name and voice "
+                                         "can be changed", field=where)
 
 
 def editor(family, schema, docs):
@@ -325,9 +325,9 @@ def editor(family, schema, docs):
         elif len(sims) == 1:
             ident = sims[0].get("sim_id")
         else:
-            raise _bad(where + ".id", "falta, y el hogar tiene varios sims")
+            raise _bad(where + ".id", "missing, and the household has several sims")
         if ident not in by_id:
-            raise S4Error("ITEM_NOT_FOUND", f"el hogar no tiene ese sim: {_hex(ident)}", id=_hex(ident))
+            raise S4Error("ITEM_NOT_FOUND", f"the household does not have that sim: {_hex(ident)}", id=_hex(ident))
         if ident in wanted:
             raise _bad(where + ".id", "repetido")
         wanted[ident] = (doc if "id" not in doc else {**doc, "id": _hex(ident)}), where

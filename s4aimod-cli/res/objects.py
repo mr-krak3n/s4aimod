@@ -61,14 +61,14 @@ class Objd:
         r = Reader(data, what="OBJD")
         self.version, off = r.unpack("HI")
         if self.version != 2:
-            raise S4Error("UNSUPPORTED", f"OBJD versión {self.version}")
+            raise S4Error("UNSUPPORTED", f"OBJD version {self.version}")
         t = Reader(data, off, what="OBJD")
         rows = [t.unpack("II") for _ in range(t.u16())]
         ends = sorted({o for _, o in rows} | {off})
         self.props = []
         for pid, o in rows:
             if not 6 <= o < off:
-                raise S4Error("BAD_FORMAT", "OBJD: propiedad fuera del recurso", offset=o)
+                raise S4Error("BAD_FORMAT", "OBJD: property outside the resource", offset=o)
             self.props.append([pid, data[o:next(e for e in ends if e > o)]])
 
     def as_dict(self):
@@ -80,12 +80,12 @@ class Objd:
 
     def set(self, name, value):
         if name not in IDS:
-            raise S4Error("BAD_VALUE", f"propiedad desconocida: {name}", valid=sorted(IDS))
+            raise S4Error("BAD_VALUE", f"unknown property: {name}", valid=sorted(IDS))
         pid, codec = IDS[name]
         try:
             b = _enc(codec, value)
         except (struct.error, ValueError, AttributeError, TypeError) as e:
-            raise S4Error("BAD_VALUE", f"valor no válido para {name}: {value!r} ({e})") from None
+            raise S4Error("BAD_VALUE", f"invalid value for {name}: {value!r} ({e})") from None
         for p in self.props:
             if p[0] == pid:
                 p[1] = b
@@ -99,7 +99,7 @@ class Objd:
                  "hashes": lambda t: [x for x in t.split(",") if x], "f": float,
                  "?": lambda t: {"true": True, "false": False}[t.lower()]}.get(codec, lambda t: int(t, 0))(text)
         except (ValueError, KeyError):
-            raise S4Error("BAD_VALUE", f"valor no válido para {name}: {text}") from None
+            raise S4Error("BAD_VALUE", f"invalid value for {name}: {text}") from None
         self.set(name, v)
 
     def encode(self):
@@ -142,10 +142,10 @@ def cobj_read(data):
 
 def cobj_set(data, field, value):
     if field not in COBJ_FIELDS:
-        raise S4Error("BAD_VALUE", f"campo no editable: {field}", valid=list(COBJ_FIELDS))
+        raise S4Error("BAD_VALUE", f"field cannot be edited: {field}", valid=list(COBJ_FIELDS))
     cobj_read(data)
     if not 0 <= value < 1 << 32:
-        raise S4Error("BAD_VALUE", f"{field} fuera de rango: {value}")
+        raise S4Error("BAD_VALUE", f"{field} out of range: {value}")
     b = bytearray(data)
     struct.pack_into("<I", b, COBJ_FIELDS[field], value)
     return bytes(b)

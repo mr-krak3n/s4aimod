@@ -12,7 +12,7 @@ def tray_folder(args, ctx):
     folder = os.path.abspath(args.folder or os.path.join(
         os.path.dirname(os.path.normpath(ctx.need("mods_folder"))), "Tray"))
     if not os.path.isdir(folder):
-        raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta de la Tray: {folder}", path=folder)
+        raise S4Error("FILE_NOT_FOUND", f"the Tray folder does not exist: {folder}", path=folder)
     return folder
 
 
@@ -33,7 +33,7 @@ def list_(args, ctx):
 
 
 def copy(args, ctx):
-    return save_copy(args, tray.Household(tray_folder(args, ctx), parse_int(args.household, 64, "hogar"),
+    return save_copy(args, tray.Household(tray_folder(args, ctx), parse_int(args.household, 64, "household"),
                                           load_schema(ctx)))
 
 
@@ -41,12 +41,12 @@ def save_copy(args, home, edit=None):
     """Writes the copy of a household with --name and --dry-run."""
     name, folder = args.name.strip(), home.folder
     if not name:
-        raise S4Error("BAD_VALUE", "--name no puede estar vacío")
+        raise S4Error("BAD_VALUE", "--name cannot be empty")
     ident, out, changed = home.copy(name, edit=edit)
     if not args.dry_run:
         clash = [f for f in out if os.path.exists(os.path.join(folder, f))]
         if clash:
-            raise S4Error("EXISTS", f"ya existe {clash[0]}", path=os.path.join(folder, clash[0]))
+            raise S4Error("EXISTS", f"{clash[0]} already exists", path=os.path.join(folder, clash[0]))
         done = []
         try:
             for file, data in out.items():
@@ -62,13 +62,13 @@ def save_copy(args, home, edit=None):
 
 
 def register(sub):
-    g = group(sub, "tray", "hogares de la biblioteca del juego (carpeta Tray)")
-    p = command(g, "list", list_, "hogares guardados y sus sims")
-    p.add_argument("--name", help="texto contenido en el nombre del hogar o de un sim")
-    p.add_argument("--folder", help="carpeta de la Tray (por defecto `Tray` junto a mods_folder)")
+    g = group(sub, "tray", "households of the game library (Tray folder)")
+    p = command(g, "list", list_, "saved households and their sims")
+    p.add_argument("--name", help="text contained in the name of the household or of a sim")
+    p.add_argument("--folder", help="Tray folder (default: `Tray` next to mods_folder)")
     add_page(p)
-    p = command(g, "copy", copy, "copia un hogar como otro nuevo; el original no se toca")
-    p.add_argument("household", metavar="HOUSEHOLD", help="ID del hogar (hex o d:decimal)")
-    p.add_argument("--name", required=True, help="nombre del hogar nuevo")
-    p.add_argument("--folder", help="carpeta de la Tray (por defecto `Tray` junto a mods_folder)")
-    p.add_argument("--dry-run", action="store_true", help="informa sin escribir nada")
+    p = command(g, "copy", copy, "copy a household as a new one; the original is not touched")
+    p.add_argument("household", metavar="HOUSEHOLD", help="household ID (hex or d:decimal)")
+    p.add_argument("--name", required=True, help="name of the new household")
+    p.add_argument("--folder", help="Tray folder (default: `Tray` next to mods_folder)")
+    p.add_argument("--dry-run", action="store_true", help="report without writing anything")

@@ -21,7 +21,7 @@ class Rcol:
         r = Reader(data, what="RCOL")
         version, public, unused, n_ext, n_int = r.unpack("5I")
         if version != 3 or public > n_int or 16 * (n_ext + n_int) > len(data):
-            raise S4Error("BAD_FORMAT", "no es un RCOL compatible", version=version, internal=n_int, external=n_ext)
+            raise S4Error("BAD_FORMAT", "not a compatible RCOL", version=version, internal=n_int, external=n_ext)
 
         def key():
             instance, type_, group = r.unpack("QII")
@@ -32,7 +32,7 @@ class Rcol:
         chunks = []
         for _ in range(n_int):
             offset, size = r.unpack("II")
-            chunks.append(bytes(Reader(data, offset, "bloque RCOL").take(size)))
+            chunks.append(bytes(Reader(data, offset, "RCOL block").take(size)))
         return cls(public, unused, keys, external, chunks)
 
     def pack(self):
@@ -64,7 +64,7 @@ class Rcol:
             i += self.public if kind == PRIVATE else 0
             if i < (self.public if kind == PUBLIC else len(self.chunks)):
                 return i
-        raise S4Error("BAD_FORMAT", "referencia RCOL no válida", ref=f"0x{ref:08X}")
+        raise S4Error("BAD_FORMAT", "invalid RCOL reference", ref=f"0x{ref:08X}")
 
     def ref(self, i):
         """Reference to internal chunk `i` (inverse of `resolve`)."""

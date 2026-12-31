@@ -21,13 +21,13 @@ Tone = collections.namedtuple("Tone", "texture overlays")           # overlays: 
 
 def tone(data):
     """Skin tone: base texture of the first state (untanned) and layers it adds to each age and sex."""
-    r = Reader(data, what="tono de piel")
+    r = Reader(data, what="skin tone")
     version = r.u32()
     if version != 12:
-        raise S4Error("UNSUPPORTED", "versión de tono de piel no soportada", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported skin tone version", version=version)
     states = [r.unpack("QQ3f") for _ in range(r.u8())]
     if not states:
-        raise S4Error("BAD_FORMAT", "tono de piel sin texturas")
+        raise S4Error("BAD_FORMAT", "skin tone without textures")
     return Tone(states[0][0], [r.unpack("IQ") for _ in range(r.u32())])
 
 
@@ -35,7 +35,7 @@ def pelt(data):
     """Texture (one channel) of a fur layer."""
     version, = struct.unpack_from("<I", data)
     if version != 8 or len(data) < 38:
-        raise S4Error("UNSUPPORTED", "versión de capa de pelaje no soportada", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported fur layer version", version=version)
     return struct.unpack_from("<Q", data, 30)[0]
 
 
@@ -93,7 +93,7 @@ class Texture:
                 self._read = lambda n: _dxt5(dds[128 + 16 * n:130 + 16 * n], dds[130 + 16 * n:136 + 16 * n],
                                              dds[136 + 16 * n:144 + 16 * n], whole)
             else:
-                raise S4Error("UNSUPPORTED", "textura de un formato que la vista previa no lee", **images.info(data))
+                raise S4Error("UNSUPPORTED", "texture of a format the preview does not read", **images.info(data))
         self.columns, self.lines = (self.width + 3) // 4, (self.height + 3) // 4
         self.block = functools.lru_cache(None)(lambda x, y: self._read(y * self.columns + x))
 

@@ -11,6 +11,8 @@
 | `interactions_to_sims` | Interactions when clicking on a Sim | The interactions |
 | `interactions_to_phones` | Phone interactions | The interactions |
 | `interactions_to_relationship_panel` | Relationship panel interactions | The interactions |
+| `tests_to_interactions` | Extra conditions on game interactions (block, gray out, limit) | A donor interaction with the conditions in `test_globals` |
+| `loot_to_interactions` | Extra effects when a game interaction runs (loot, notification) | A donor interaction with the effects in `basic_extras` |
 | `mixer_interactions` | Mixers (socials…) into `AffordanceList` lists | The mixers |
 | `loot_actions` | Operations into a `LootActions` | A `LootActions` with the operations |
 | `random_loot_actions` | Options into a `RandomWeightedLoot` | A `RandomWeightedLoot` with the options |

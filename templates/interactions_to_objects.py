@@ -33,7 +33,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -55,7 +55,7 @@ def _select_objects():
         # DefinitionManager.get returns definitions: the tuning is asked of InstanceManager
         tuning = InstanceManager.get(definition_manager, tuning_id)
         if tuning is None:
-            logger.error('No existe el objeto {}', tuning_id)
+            logger.error('Object {} does not exist', tuning_id)
         else:
             found.append(tuning)
     if WITH_AFFORDANCE_ID is not None:
@@ -81,7 +81,7 @@ def _inject(manager):
             if hasattr(obj, '_super_affordances'):
                 obj._super_affordances += _new(obj._super_affordances, affordances)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

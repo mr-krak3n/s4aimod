@@ -18,7 +18,7 @@ def _pillow():
     try:
         from PIL import Image
     except ImportError:
-        raise S4Error("TOOL_MISSING", "esta operación necesita Pillow", install="pip install pillow") from None
+        raise S4Error("TOOL_MISSING", "this operation needs Pillow", install="pip install pillow") from None
     return Image
 
 
@@ -67,7 +67,7 @@ def dst_to_dds(d):
         n, (a, c, ai, ci) = _cols(body, (2, 4, 6, 4))
         px = _weave(n, (a, ai, c, ci), (2, 6, 4, 4))
     else:
-        raise S4Error("UNSUPPORTED", "DST3 no está soportado")
+        raise S4Error("UNSUPPORTED", "DST3 is not supported")
     return d[:84] + SWIZZLE[fcc] + d[88:128] + px
 
 
@@ -80,7 +80,7 @@ def dds_to_dst(d):
         return d[:84] + b"DST5" + d[88:128] + a + c + ai + ci
     if fcc in SWIZZLE:
         return d
-    raise S4Error("UNSUPPORTED", f"DDS {fcc!r}: solo DXT1 y DXT5 se convierten a DST")
+    raise S4Error("UNSUPPORTED", f"DDS {fcc!r}: only DXT1 and DXT5 are converted to DST")
 
 
 def dds_header(fcc, w, h, mips):
@@ -98,7 +98,7 @@ def _rle_header(d):
     r.take(4)
     magic = r.take(4)
     if magic not in _CLEAR:
-        raise S4Error("UNSUPPORTED", f"RLE con firma {magic!r}")
+        raise S4Error("UNSUPPORTED", f"RLE with signature {magic!r}")
     w, h, mips, _ = r.unpack("4H")
     k = 6 if magic == b"RLES" else 5
     return magic, w, h, mips, [r.unpack(f"{k}i") for _ in range(mips)]
@@ -109,22 +109,22 @@ def rle_runs(d):
     their data, 2 opaque. Works for DXT5 and for L8 (one channel; there 2 is white)."""
     size = {b"DXT5": 20, b"L8  ": 8}.get(d[:4])
     if size is None or d[4:8] != b"RLE2" or len(d) < 16 + size:
-        raise S4Error("UNSUPPORTED", f"RLE {d[:8]!r}: solo RLE2 de DXT5 o L8")
+        raise S4Error("UNSUPPORTED", f"RLE {d[:8]!r}: only DXT5 or L8 RLE2")
     w, h, mips, _ = struct.unpack_from("<4H", d, 8)
     start = pos = struct.unpack_from("<i", d, 16)[0]
     want = (w + 3) // 4 * ((h + 3) // 4)
     out, n = [], 0
     while n < want:
         if not start <= pos <= len(d) - 2:
-            raise S4Error("BAD_FORMAT", "RLE: truncado", at=pos)
+            raise S4Error("BAD_FORMAT", "RLE: truncated", at=pos)
         op, = struct.unpack_from("<H", d, pos)
         if op & 3 == 3 or not op >> 2:
-            raise S4Error("BAD_FORMAT", "RLE: comando desconocido", op=op)
+            raise S4Error("BAD_FORMAT", "RLE: unknown command", op=op)
         out.append((op & 3, op >> 2))
         n += op >> 2
         pos += 2
     if n != want:
-        raise S4Error("BAD_FORMAT", "RLE: número de bloques incorrecto", got=n, want=want)
+        raise S4Error("BAD_FORMAT", "RLE: wrong number of blocks", got=n, want=want)
     return out
 
 
@@ -140,7 +140,7 @@ def l8_to_gray(d):
             out.append((b"\xff" if op else b"\0") * (16 * count))
     px, wide = b"".join(out), (w + 3) // 4
     if len(px) != 16 * wide * ((h + 3) // 4):
-        raise S4Error("BAD_FORMAT", "RLE: truncado")
+        raise S4Error("BAD_FORMAT", "RLE: truncated")
     out = []
     for y in range(h):
         first = 16 * wide * (y // 4) + y % 4 * 4
@@ -150,7 +150,7 @@ def l8_to_gray(d):
 
 def rle_to_dds(d):
     if d[:4] != b"DXT5":
-        raise S4Error("UNSUPPORTED", f"RLE {d[:4]!r}: solo DXT5")
+        raise S4Error("UNSUPPORTED", f"RLE {d[:4]!r}: DXT5 only")
     magic, w, h, mips, heads = _rle_header(d)
     out = [dds_header(b"DXT5", w, h, mips)]
     for i, hd in enumerate(heads):
@@ -173,16 +173,16 @@ def rle_to_dds(d):
                     out.append(b"\x00\x05\xff\xff\xff\xff\xff\xff" + d[p2:p2 + 4] + d[p3:p3 + 4])
                     p2 += 4; p3 += 4
             else:
-                raise S4Error("BAD_FORMAT", "RLE: comando desconocido", op=op)
+                raise S4Error("BAD_FORMAT", "RLE: unknown command", op=op)
         want = max(1, (max(1, w >> i) + 3) // 4) * max(1, (max(1, h >> i) + 3) // 4)
         if n != want:
-            raise S4Error("BAD_FORMAT", "RLE: número de bloques incorrecto", mip=i, got=n, want=want)
+            raise S4Error("BAD_FORMAT", "RLE: wrong number of blocks", mip=i, got=n, want=want)
     return b"".join(out)
 
 
 def dds_to_rle2(d):
     if d[84:88] != b"DXT5":
-        raise S4Error("UNSUPPORTED", "RLE2 necesita un DDS DXT5")
+        raise S4Error("UNSUPPORTED", "RLE2 needs a DXT5 DDS")
     h, w = struct.unpack_from("<II", d, 12)
     mips = max(1, struct.unpack_from("<I", d, 28)[0])
     pos = 128
@@ -198,7 +198,7 @@ def dds_to_rle2(d):
         for _ in range(n):
             b = d[pos:pos + 16]
             if len(b) != 16:
-                raise S4Error("BAD_FORMAT", "DDS truncado")
+                raise S4Error("BAD_FORMAT", "truncated DDS")
             pos += 16
             alpha = _alphas(b)
             op = 0 if not any(alpha) else 2 if min(alpha) == 255 else 1
@@ -230,7 +230,7 @@ def dds_to_rles(d, cover=None):
     """DDS DXT5 -> RLES (shine). `cover`: coverage per mip (one byte per pixel, rows of width multiple of 4);
     without it, an all-zero block stays uncovered and the rest, fully covered."""
     if d[84:88] != b"DXT5":
-        raise S4Error("UNSUPPORTED", "RLES necesita un DDS DXT5")
+        raise S4Error("UNSUPPORTED", "RLES needs a DXT5 DDS")
     h, w = struct.unpack_from("<II", d, 12)
     mips = max(1, struct.unpack_from("<I", d, 28)[0])
     pos = 128
@@ -242,7 +242,7 @@ def dds_to_rles(d, cover=None):
         for n in range(bw * bh):
             b = d[pos:pos + 16]
             if len(b) != 16:
-                raise S4Error("BAD_FORMAT", "DDS truncado")
+                raise S4Error("BAD_FORMAT", "truncated DDS")
             pos += 16
             if cover:
                 x, y = n % bw * 4, n // bw * 4
@@ -335,7 +335,7 @@ def _lrle_v2(d, p, total, pal):
                 c = pal[d[p] | d[p + 1] << 8]
                 p += 2
             else:
-                raise S4Error("BAD_FORMAT", "LRLE: instrucción desconocida", byte=b)
+                raise S4Error("BAD_FORMAT", "LRLE: unknown instruction", byte=b)
             yield k, c * min(k, total - count)
         count += k
 
@@ -363,7 +363,7 @@ def _lrle_v0(d, p, total):
                 c = d[p]
                 n, p = _varint(d, p + 1, c, 6 if c & 1 else 5)
                 if not n or n > 4 * k - len(flat):
-                    raise S4Error("BAD_FORMAT", "LRLE: tramo de canales incorrecto")
+                    raise S4Error("BAD_FORMAT", "LRLE: wrong channel run")
                 if c & 1:
                     flat += d[p:p + n]
                     p += n
@@ -383,13 +383,13 @@ def lrle_to_rgba(d):
     """First mip of an LRLE (V002 or the old one, version 0) -> (width, height, RGBA bytes)."""
     r = Reader(d, what="LRLE")
     if r.take(4) != b"LRLE":
-        raise S4Error("BAD_FORMAT", "no es una LRLE")
+        raise S4Error("BAD_FORMAT", "not an LRLE")
     ver = r.take(4)
     if ver not in (b"V002", bytes(4)):
         raise S4Error("UNSUPPORTED", f"LRLE {ver!r}")
     w, h = r.unpack("HH")
     if w > 8192 or h > 8192:
-        raise S4Error("BAD_FORMAT", "LRLE: dimensiones absurdas", width=w, height=h)
+        raise S4Error("BAD_FORMAT", "LRLE: absurd dimensions", width=w, height=h)
     mips = r.u32()
     offs = [r.u32() for _ in range(mips)]
     pal = [r.take(4) for _ in range(r.u32())] if ver == b"V002" else None
@@ -398,16 +398,16 @@ def lrle_to_rgba(d):
     try:
         for k, run in _lrle_v0(d, start, total) if pal is None else _lrle_v2(d, start, total, pal):
             if not k:
-                raise S4Error("BAD_FORMAT", "LRLE: tramo vacío")
+                raise S4Error("BAD_FORMAT", "LRLE: empty run")
             count += k
             if count > total:
-                raise S4Error("BAD_FORMAT", "LRLE: sobran píxeles", got=count, want=total)
+                raise S4Error("BAD_FORMAT", "LRLE: too many pixels", got=count, want=total)
             px.append(run)
     except IndexError:
-        raise S4Error("BAD_FORMAT", "LRLE truncada") from None
+        raise S4Error("BAD_FORMAT", "truncated LRLE") from None
     flat = b"".join(px)
     if len(flat) != total * 4:
-        raise S4Error("BAD_FORMAT", "LRLE: número de píxeles incorrecto", got=len(flat) // 4, want=total)
+        raise S4Error("BAD_FORMAT", "LRLE: wrong number of pixels", got=len(flat) // 4, want=total)
     # 4x4 blocks -> rows, BGRA -> RGBA
     bw = (w + 3) // 4
     out = bytearray(w * h * 4)
@@ -459,7 +459,7 @@ def to_dds(d):
         return dst_to_dds(d)
     if d[4:8] in _CLEAR:
         return rle_to_dds(d)
-    raise S4Error("UNSUPPORTED", "esta imagen no se puede exportar a DDS; usa png", **info(d))
+    raise S4Error("UNSUPPORTED", "this image cannot be exported to DDS; use png", **info(d))
 
 
 def to_png(d):
@@ -484,7 +484,7 @@ def to_png(d):
         im.save(b, "PNG")
         return b.getvalue()
     except (OSError, NotImplementedError, ValueError) as e:
-        raise S4Error("BAD_FORMAT", f"no se puede decodificar la imagen: {e}", **info(d)) from None
+        raise S4Error("BAD_FORMAT", f"cannot decode the image: {e}", **info(d)) from None
 
 
 def _compress(im, fcc):
@@ -503,10 +503,10 @@ def image_to_dds(d, fcc, mips=True):
     try:
         im = Image.open(io.BytesIO(d)).convert("RGBA")
     except OSError as e:
-        raise S4Error("BAD_FORMAT", f"no se puede leer la imagen de entrada: {e}") from None
+        raise S4Error("BAD_FORMAT", f"cannot read the input image: {e}") from None
     w, h = im.size
     if w % 4 or h % 4:
-        raise S4Error("BAD_VALUE", "ancho y alto deben ser múltiplos de 4", width=w, height=h)
+        raise S4Error("BAD_VALUE", "width and height must be multiples of 4", width=w, height=h)
     levels, blocks = 0, []
     while True:
         lw, lh = max(1, w >> levels), max(1, h >> levels)
@@ -535,5 +535,5 @@ def import_as(d, tid, fcc="DXT5", mips=True):
         return dds_to_rles(dds, _rles_cover(d, struct.unpack_from("<I", dds, 28)[0]))
     if tid == 0x2F7D0004:
         return d if d[:4] == b"\x89PNG" else to_png(d)
-    raise S4Error("UNSUPPORTED", f"no se puede importar una imagen como {types.name(tid) or f'{tid:08X}'}",
+    raise S4Error("UNSUPPORTED", f"cannot import an image as {types.name(tid) or f'{tid:08X}'}",
                   supported=["dst_image", "rle2_image", "rles_image", "dds_image", "png_image"])

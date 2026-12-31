@@ -226,7 +226,7 @@ class MlodTest(unittest.TestCase):
         with self.assertRaises(S4Error) as cm:
             mlod.from_doc(data, doc)
         self.assertEqual(cm.exception.code, "UNSUPPORTED")
-        self.assertIn("solo se pueden mover vértices", cm.exception.message)
+        self.assertIn("you can only move vertices", cm.exception.message)
         # the other group does admit topology changes and drags the state indices along
         doc = mlod.to_doc(data, "k")
         doc["groups"][1]["triangles"] = [0, 1, 2]

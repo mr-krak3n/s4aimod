@@ -25,7 +25,7 @@ def parse_locale(text):
     hits = [c for n, c in CODES.items() if n.split("-")[0] == t]
     if len(hits) == 1:
         return hits[0]
-    raise S4Error("BAD_VALUE", f"idioma desconocido o ambiguo: {text}", valid=list(LOCALES.values()))
+    raise S4Error("BAD_VALUE", f"unknown or ambiguous language: {text}", valid=list(LOCALES.values()))
 
 
 def with_locale(instance, code):
@@ -36,12 +36,12 @@ def decode(data):
     """Returns [(key, flags, text)] keeping the order."""
     r = Reader(data, what="STBL")
     if r.take(4) != b"STBL":
-        raise S4Error("BAD_FORMAT", "no es una STBL")
+        raise S4Error("BAD_FORMAT", "not an STBL")
     ver = r.u16()
     if ver != 5:
-        raise S4Error("UNSUPPORTED", f"STBL versión {ver}")
+        raise S4Error("UNSUPPORTED", f"STBL version {ver}")
     if r.u8():
-        raise S4Error("UNSUPPORTED", "STBL con compresión interna")
+        raise S4Error("UNSUPPORTED", "STBL with internal compression")
     n = r.u64()
     r.take(6)
     out = []
@@ -56,7 +56,7 @@ def encode(rows):
     for key, flags, text in rows:
         b = text.encode("utf-8", "surrogateescape")
         if len(b) > 0xFFFF:
-            raise S4Error("BAD_VALUE", "texto de más de 65535 bytes", key=f"0x{key:08X}")
+            raise S4Error("BAD_VALUE", "text longer than 65535 bytes", key=f"0x{key:08X}")
         body.append(struct.pack("<IBH", key, flags, len(b)) + b)
         total += len(b) + 1
     return b"STBL" + struct.pack("<HBQHI", 5, 0, len(body), 0, total) + b"".join(body)

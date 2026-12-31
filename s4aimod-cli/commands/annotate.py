@@ -12,9 +12,9 @@ from .index import db_path, open_index
 
 
 def add_comment_flags(p, db=True):
-    p.add_argument("--no-comments", action="store_true", help="no comenta el XML con los nombres de lo que cita")
+    p.add_argument("--no-comments", action="store_true", help="do not comment the XML with the names of what it references")
     if db:
-        p.add_argument("--db", help="fichero del índice")
+        p.add_argument("--db", help="index file")
 
 
 @contextlib.contextmanager
@@ -31,16 +31,16 @@ def commenter(args, ctx, own):
         try:
             ix = open_index(args, ctx)
         except S4Error as e:
-            ctx.warn(f"comentarios solo con los nombres del mod: {e.message}")
+            ctx.warn(f"comments with the mod's names only: {e.message}")
     else:
-        ctx.warn("comentarios solo con los nombres del mod: no hay índice (`s4aimod-cli index build`)")
+        ctx.warn("comments with the mod's names only: there is no index (`s4aimod-cli index build`)")
 
     def fn(data):
         nonlocal ix
         try:
             new, report = comments.annotate(data, own, ix)
         except S4Error as e:
-            ctx.warn(f"comentarios solo con los nombres del mod: {e.message}")
+            ctx.warn(f"comments with the mod's names only: {e.message}")
             if ix is not None:
                 ix.close()
             ix = None
@@ -54,7 +54,7 @@ def commenter(args, ctx, own):
         if ix is not None:
             ix.close()
         if ambiguous:
-            ctx.warn("sin comentar, porque varios mods dan nombres distintos a: "
+            ctx.warn("not commented, because several mods give different names to: "
                      + ", ".join(map(str, sorted(ambiguous)[:20])))
 
 

@@ -54,7 +54,7 @@ class Ctx:
         """Path of a configured external tool."""
         v = config.tool(self.config, key)
         if not v or not os.path.exists(v):
-            raise S4Error("TOOL_MISSING", f"falta '{key}' ({config.tool_fix(key)})",
+            raise S4Error("TOOL_MISSING", f"'{key}' is missing ({config.tool_fix(key)})",
                           config_key=key, value=v, config=self.config_path)
         return v
 
@@ -70,7 +70,7 @@ class Ctx:
             except ValueError:          # another drive
                 inside = False
             if inside:
-                raise S4Error("PROTECTED_PATH", "la ruta está dentro de la carpeta del juego", path=str(path),
+                raise S4Error("PROTECTED_PATH", "the path is inside the game folder", path=str(path),
                               game_folder=game)
 
 
@@ -86,9 +86,9 @@ class Parser(argparse.ArgumentParser):
 
 def global_flags():
     p = argparse.ArgumentParser(add_help=False)
-    p.add_argument("--pretty", action="store_true", default=argparse.SUPPRESS, help="JSON indentado")
-    p.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help="traza en stderr")
-    p.add_argument("--config", default=argparse.SUPPRESS, help="fichero de configuración")
+    p.add_argument("--pretty", action="store_true", default=argparse.SUPPRESS, help="indented JSON")
+    p.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help="traceback on stderr")
+    p.add_argument("--config", default=argparse.SUPPRESS, help="configuration file")
     return p
 
 
@@ -100,32 +100,32 @@ def command(sub, name, func, help):
 
 def group(sub, name, help):
     p = sub.add_parser(name, help=help, description=help, parents=[global_flags()])
-    return p.add_subparsers(dest=f"_{name}", metavar="SUBCOMANDO", required=True)
+    return p.add_subparsers(dest=f"_{name}", metavar="SUBCOMMAND", required=True)
 
 
 def add_page(p, limit=100):
-    p.add_argument("--limit", type=int, default=limit, help=f"máximo de elementos (0 = todos; por defecto {limit})")
-    p.add_argument("--offset", type=int, default=0, help="primer elemento")
+    p.add_argument("--limit", type=int, default=limit, help=f"maximum number of items (0 = all; default {limit})")
+    p.add_argument("--offset", type=int, default=0, help="first item")
 
 
-def add_write(p, in_place=True, out_help="fichero o carpeta de salida"):
+def add_write(p, in_place=True, out_help="output file or folder"):
     p.add_argument("--out", help=out_help)
     if in_place:
-        p.add_argument("--in-place", action="store_true", help="modifica la entrada (deja un .bak)")
-    p.add_argument("--force", action="store_true", help="sobrescribe --out si existe")
-    p.add_argument("--dry-run", action="store_true", help="informa sin escribir nada")
+        p.add_argument("--in-place", action="store_true", help="modify the input (leaves a .bak)")
+    p.add_argument("--force", action="store_true", help="overwrite --out if it exists")
+    p.add_argument("--dry-run", action="store_true", help="report without writing anything")
 
 
 def add_text(p, render):
     """The command writes readable text, `render(data, args)`, except with --json or --pretty. If it returns None, JSON."""
-    p.add_argument("--json", action="store_true", help="JSON en vez de texto")
+    p.add_argument("--json", action="store_true", help="JSON instead of text")
     p.set_defaults(_text=render)
 
 
 def cut(text, limit):
     """(first `limit` lines, how many are left out); 0 = all."""
     if limit < 0:
-        raise S4Error("BAD_VALUE", "--limit no puede ser negativo")
+        raise S4Error("BAD_VALUE", "--limit cannot be negative")
     lines = text.split("\n")
     if not limit or len(lines) <= limit:
         return text, 0
@@ -134,7 +134,7 @@ def cut(text, limit):
 
 def page(items, args, key="items"):
     if args.limit < 0 or args.offset < 0:
-        raise S4Error("BAD_VALUE", "--limit y --offset no pueden ser negativos")
+        raise S4Error("BAD_VALUE", "--limit and --offset cannot be negative")
     end = len(items) if not args.limit else args.offset + args.limit
     return {"total": len(items), "offset": args.offset, key: items[args.offset:end],
             "next_offset": end if end < len(items) else None}
@@ -143,9 +143,9 @@ def page(items, args, key="items"):
 # ---------------------------------------------------------------- inputs
 def read_file(path, limit=1 << 29):
     if not os.path.isfile(path):
-        raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {path}", path=str(path))
+        raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {path}", path=str(path))
     if os.path.getsize(path) > limit:
-        raise S4Error("BAD_VALUE", "fichero demasiado grande", path=str(path), limit=limit)
+        raise S4Error("BAD_VALUE", "file too large", path=str(path), limit=limit)
     with open(path, "rb") as f:
         return f.read()
 
@@ -158,7 +158,7 @@ def decode_text(data, what):
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError as e:
-        raise S4Error("BAD_FORMAT", f"{what} no es UTF-8: {e}") from None
+        raise S4Error("BAD_FORMAT", f"{what} is not UTF-8: {e}") from None
 
 
 def text_input(value):
@@ -174,22 +174,22 @@ def parse_json(text):
     try:
         return json.loads(text)
     except (ValueError, RecursionError) as e:
-        raise S4Error("BAD_VALUE", f"JSON no válido: {e}") from None
+        raise S4Error("BAD_VALUE", f"invalid JSON: {e}") from None
 
 
 def json_input(value):
     return parse_json(text_input(value))
 
 
-def parse_int(text, bits=64, what="número"):
+def parse_int(text, bits=64, what="number"):
     """Decimal with d: prefix, otherwise hexadecimal (with or without 0x)."""
     t = str(text).strip().lower()
     try:
         v = int(t[2:], 10) if t.startswith("d:") else int(t, 16)
     except ValueError:
-        raise S4Error("BAD_VALUE", f"{what} no válido: {text}", expected="hex o d:decimal") from None
+        raise S4Error("BAD_VALUE", f"invalid {what}: {text}", expected="hex or d:decimal") from None
     if not 0 <= v < 1 << bits:
-        raise S4Error("BAD_VALUE", f"{what} fuera de rango: {text}")
+        raise S4Error("BAD_VALUE", f"{what} out of range: {text}")
     return v
 
 
@@ -203,7 +203,7 @@ def guard(what):
         raise
     except (struct.error, ET.ParseError, ArithmeticError, LookupError, ValueError, TypeError, AttributeError,
             RecursionError, MemoryError, StopIteration) as e:
-        raise S4Error("BAD_FORMAT", f"{what}: datos no válidos ({type(e).__name__}: {e})") from None
+        raise S4Error("BAD_FORMAT", f"{what}: invalid data ({type(e).__name__}: {e})") from None
 
 
 def live(pkg):
@@ -229,20 +229,20 @@ def resolve(pkg, sel, kinds=None):
         key = Key.parse(sel)
         hits = [e for e in live(pkg) if e.key == key][:1]
         if hits and kinds and types.kind(key.type) not in kinds:
-            raise S4Error("BAD_VALUE", f"{key} no es un recurso de clase {'/'.join(kinds)}", key=str(key))
+            raise S4Error("BAD_VALUE", f"{key} is not a resource of class {'/'.join(kinds)}", key=str(key))
     if not hits:
-        raise S4Error("RESOURCE_NOT_FOUND", f"ningún recurso coincide con: {sel}", selector=sel)
+        raise S4Error("RESOURCE_NOT_FOUND", f"no resource matches: {sel}", selector=sel)
     if len(hits) > 1:
-        raise S4Error("AMBIGUOUS", f"varios recursos coinciden con: {sel}", candidates=candidates(hits))
+        raise S4Error("AMBIGUOUS", f"several resources match: {sel}", candidates=candidates(hits))
     return hits[0]
 
 
 def add_filters(p):
-    p.add_argument("--type", help="nombre o id de tipo")
-    p.add_argument("--group", help="grupo (hex)")
-    p.add_argument("--instance", help="instancia (hex o d:decimal)")
-    p.add_argument("--kind", choices=types.KINDS, help="clase de recurso")
-    p.add_argument("--name", help="texto contenido en el nombre")
+    p.add_argument("--type", help="type name or id")
+    p.add_argument("--group", help="group (hex)")
+    p.add_argument("--instance", help="instance (hex or d:decimal)")
+    p.add_argument("--kind", choices=types.KINDS, help="resource class")
+    p.add_argument("--name", help="text contained in the name")
 
 
 def has_filters(args):
@@ -255,7 +255,7 @@ def filtered(pkg, args, names=None):
         t = types.parse(args.type)
         out = [e for e in out if e.key.type == t]
     if args.group is not None:
-        g = parse_int(args.group, 32, "grupo")
+        g = parse_int(args.group, 32, "group")
         out = [e for e in out if e.key.group == g]
     if args.instance is not None:
         i = parse_int(args.instance, 64, "instancia")
@@ -363,20 +363,20 @@ def target(args, ctx, source=None):
     """Validates --out/--in-place and returns the path to write."""
     in_place = getattr(args, "in_place", False)
     if bool(args.out) == bool(in_place):
-        raise S4Error("USAGE", "indica --out RUTA o --in-place (uno de los dos)"
-                      if hasattr(args, "in_place") else "indica --out RUTA")
+        raise S4Error("USAGE", "give --out PATH or --in-place (one of the two)"
+                      if hasattr(args, "in_place") else "give --out PATH")
     if in_place:
         if not source:
-            raise S4Error("USAGE", "--in-place necesita un paquete de entrada")
+            raise S4Error("USAGE", "--in-place needs an input package")
         path = source
     else:
         path = args.out
         if source and same_file(path, source):
-            raise S4Error("USAGE", "--out es la propia entrada; usa --in-place")
+            raise S4Error("USAGE", "--out is the input itself; use --in-place")
         if os.path.isdir(path):
-            raise S4Error("BAD_VALUE", "--out es una carpeta", path=path)
+            raise S4Error("BAD_VALUE", "--out is a folder", path=path)
         if os.path.exists(path) and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {path}", path=path)
+            raise S4Error("EXISTS", f"already exists: {path}", path=path)
     ctx.guard_write(path)
     return path
 
@@ -413,7 +413,7 @@ def finish(args, ctx, path, changes, writer, **extra):
 
 def write_bytes(args, ctx, data, source=None, changes=None, **extra):
     path = target(args, ctx, source)
-    return finish(args, ctx, path, changes if changes is not None else [f"escribe {len(data)} bytes"],
+    return finish(args, ctx, path, changes if changes is not None else [f"writes {len(data)} bytes"],
                   lambda p: atomic_write(p, data), **extra)
 
 

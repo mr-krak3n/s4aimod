@@ -60,7 +60,7 @@ class CommentBuild(Base):
     def test_without_index(self):
         env, code = self.run_cli("project", "build", self.pr)
         self.assertEqual((env["ok"], code), (True, 0), env)
-        self.assertIn("no hay índice", " ".join(env["warnings"]))
+        self.assertIn("there is no index", " ".join(env["warnings"]))
         self.assertIn(b"<!--Hola-->", self.read(self.a))        # the mod's own names
         self.assertIn(b'<T n="other">1234567</T>', self.read(self.a))
 

@@ -46,7 +46,7 @@ def decode(data):
     try:
         return _Decoder(data).run()
     except struct.error:
-        raise _bad("datos truncados") from None
+        raise _bad("truncated data") from None
 
 
 class _Decoder:
@@ -67,10 +67,10 @@ class _Decoder:
     def load(self):
         d = self.d
         if d[:4] != b"DATA":
-            raise _bad("falta la firma DATA")
+            raise _bad("the DATA signature is missing")
         ver = self.u(4)
         if ver not in (0x100, 0x101):
-            raise S4Error("UNSUPPORTED", f"SimData versión 0x{ver:X}")
+            raise S4Error("UNSUPPORTED", f"SimData version 0x{ver:X}")
         tables, ntab, schemas, nsch = self.ptr(8), self.u(12), self.ptr(16), self.u(20)
         self.schemas, self.at = [], {}
         for i in range(nsch):
@@ -84,7 +84,7 @@ class _Decoder:
                 q = fo + 20 * j
                 t = self.u(q + 8)
                 if t not in IDS:
-                    raise S4Error("UNSUPPORTED", f"SimData: tipo de dato {t}", schema=s["name"])
+                    raise S4Error("UNSUPPORTED", f"SimData: data type {t}", schema=s["name"])
                 f = {"name": self.name(q), "type": IDS[t], "offset": self.u(q + 12)}
                 sp = self.ptr(q + 16)
                 if sp is not None:
@@ -110,7 +110,7 @@ class _Decoder:
                  "type": IDS.get(self.u(o + 12)), "size": size, "at": self.ptr(o + 20),
                  "count": self.u(o + 24)}
             if t["count"] and (t["at"] is None or t["count"] > len(d) or t["at"] + t["size"] * t["count"] > len(d)):
-                raise _bad("tabla fuera del recurso", table=i)
+                raise _bad("table outside the resource", table=i)
             self.tables.append(t)
         self.version = ver
         return self
@@ -135,18 +135,18 @@ class _Decoder:
 
     def _schema(self, o):
         if o not in self.at:
-            raise _bad("puntero de esquema no válido", offset=o)
+            raise _bad("invalid schema pointer", offset=o)
         return self.at[o]
 
     def table_at(self, p):
         for t in self.tables:
             if t["count"] and t["at"] <= p < t["at"] + t["size"] * t["count"]:
                 return t
-        raise _bad("puntero fuera de las tablas", offset=p)
+        raise _bad("pointer outside the tables", offset=p)
 
     def obj(self, schema, o, depth):
         if depth > 64:
-            raise _bad("anidamiento excesivo o cíclico")
+            raise _bad("excessive or cyclic nesting")
         row = {}
         for f in schema["fields"]:
             at = o + f["offset"]
@@ -183,9 +183,9 @@ class _Decoder:
             if not n:
                 return {"of": None, "items": []}
             if p is None:
-                raise _bad("vector sin datos", offset=o)
+                raise _bad("vector without data", offset=o)
             if n > len(self.d):
-                raise _bad("vector con un número de elementos absurdo", count=n)
+                raise _bad("vector with an absurd number of elements", count=n)
             of, sch, get = self.target(p, depth)
             r = {"of": of, "items": [get(i) for i in range(n)]}
         else:
@@ -203,11 +203,11 @@ class _Decoder:
 # --------------------------------------------------------------- writing
 def _int(v, what):
     if isinstance(v, bool) or not isinstance(v, (int, str)):
-        raise S4Error("BAD_VALUE", f"SimData: se esperaba un entero en {what}", got=repr(v))
+        raise S4Error("BAD_VALUE", f"SimData: an integer was expected in {what}", got=repr(v))
     try:
         return v if isinstance(v, int) else int(v, 0)
     except ValueError:
-        raise S4Error("BAD_VALUE", f"SimData: entero no válido en {what}: {v!r}") from None
+        raise S4Error("BAD_VALUE", f"SimData: invalid integer in {what}: {v!r}") from None
 
 
 def _align(n, a):
@@ -222,7 +222,7 @@ def complete_schema(s):
     top = 1
     for f in s["fields"]:
         if f["type"] not in TYPES:
-            raise S4Error("BAD_VALUE", f"tipo SimData desconocido: {f['type']}", valid=list(TYPES))
+            raise S4Error("BAD_VALUE", f"unknown SimData type: {f['type']}", valid=list(TYPES))
         _, size, al, _ = TYPES[f["type"]]
         pos = _align(pos, al)
         f["offset"] = pos
@@ -236,7 +236,7 @@ def encode(doc):
     try:
         return _Encoder(doc).run()
     except KeyError as e:
-        raise S4Error("BAD_VALUE", f"SimData JSON: falta {e}") from None
+        raise S4Error("BAD_VALUE", f"SimData JSON: {e} is missing") from None
 
 
 class _Encoder:
@@ -250,7 +250,7 @@ class _Encoder:
 
     def table(self, name, schema, typ):
         if schema is not None and schema not in self.schemas:
-            raise S4Error("BAD_VALUE", f"SimData: esquema no definido: {schema}")
+            raise S4Error("BAD_VALUE", f"SimData: undefined schema: {schema}")
         t = {"name": name, "schema": schema, "type": typ, "data": bytearray(),
              "size": self.schemas[schema]["size"] if schema is not None else TYPES[typ][1]}
         self.tables.append(t)
@@ -271,7 +271,7 @@ class _Encoder:
         try:
             struct.pack_into("<" + fmt, t["data"], pos, *v)
         except (struct.error, TypeError, OverflowError) as e:
-            raise S4Error("BAD_VALUE", f"SimData: valor fuera de rango: {v} ({e})") from None
+            raise S4Error("BAD_VALUE", f"SimData: value out of range: {v} ({e})") from None
 
     def text(self, s):
         t = self.anon("Character", None)
@@ -283,20 +283,20 @@ class _Encoder:
     def row(self, t, pos, schema, value, where):
         s = self.schemas[schema]
         if not isinstance(value, dict):
-            raise S4Error("BAD_VALUE", f"SimData: se esperaba un objeto en {where}")
+            raise S4Error("BAD_VALUE", f"SimData: an object was expected in {where}")
         extra = set(value) - {f["name"] for f in s["fields"]}
         if extra:
-            raise S4Error("BAD_VALUE", f"SimData: campos desconocidos en {where}: {sorted(extra)}",
+            raise S4Error("BAD_VALUE", f"SimData: unknown fields in {where}: {sorted(extra)}",
                           schema=schema, valid=[f["name"] for f in s["fields"]])
         for f in s["fields"]:
             w = f"{where}.{f['name']}"
             if f["name"] not in value:
-                raise S4Error("BAD_VALUE", f"SimData: falta el campo {w}")
+                raise S4Error("BAD_VALUE", f"SimData: field {w} is missing")
             self.value(t, pos + f["offset"], f["type"], f.get("schema") or f.get("target"), value[f["name"]], w)
 
     def many(self, of, schema, items, where):
         if of not in TYPES:
-            raise S4Error("BAD_VALUE", f"SimData: 'of' no válido en {where}: {of!r}", valid=list(TYPES))
+            raise S4Error("BAD_VALUE", f"SimData: invalid 'of' in {where}: {of!r}", valid=list(TYPES))
         t = self.anon(of, schema)
         at = self.alloc(t, len(items))
         for i, v in enumerate(items):
@@ -311,7 +311,7 @@ class _Encoder:
         fmt = TYPES[typ][3]
         if typ == "Boolean":
             if not isinstance(v, bool):
-                raise S4Error("BAD_VALUE", f"SimData: se esperaba true/false en {where}", got=repr(v))
+                raise S4Error("BAD_VALUE", f"SimData: true/false was expected in {where}", got=repr(v))
             self.put(t, pos, "?", v)
         elif typ in ("Float", "Float2", "Float3", "Float4"):
             self.put(t, pos, fmt, *(v if isinstance(v, (list, tuple)) else [v]))
@@ -322,26 +322,26 @@ class _Encoder:
         elif typ == "ResourceKey":
             k = Key.parse(v) if isinstance(v, str) else None
             if k is None:
-                raise S4Error("BAD_VALUE", f"SimData: se esperaba 'T:G:I' en {where}", got=repr(v))
+                raise S4Error("BAD_VALUE", f"SimData: 'T:G:I' was expected in {where}", got=repr(v))
             self.put(t, pos, "QII", k.instance, k.type, k.group)
         else:
             self.put(t, pos, "I", NULL)
             if typ in ("String", "HashedString"):
                 if v is not None:
                     if not isinstance(v, str):
-                        raise S4Error("BAD_VALUE", f"SimData: se esperaba texto en {where}", got=repr(v))
+                        raise S4Error("BAD_VALUE", f"SimData: a string was expected in {where}", got=repr(v))
                     self.fix.append((t, pos, *self.text(v)))
                 if typ == "HashedString":
                     self.put(t, pos + 4, "I", FNV32_EMPTY if v is None else fnv32(v))
             elif typ == "Object":
                 if v is not None:
                     if schema is None:
-                        raise S4Error("BAD_VALUE", f"SimData: falta el esquema del objeto en {where} "
-                                                   "('target' en su campo)")
+                        raise S4Error("BAD_VALUE", f"SimData: the object schema is missing in {where} "
+                                                   "('target' in its field)")
                     self.fix.append((t, pos, *self.many("Object", schema, [v], where)))
             elif typ == "Vector":
                 if isinstance(v, list):
-                    raise S4Error("BAD_VALUE", f'SimData: {where} debe ser {{"of": tipo, "items": [...]}}')
+                    raise S4Error("BAD_VALUE", f'SimData: {where} must be {{"of": type, "items": [...]}}')
                 self.put(t, pos + 4, "I", len(v["items"]))
                 if v["items"]:
                     self.fix.append((t, pos, *self.many(v["of"], v.get("schema"), v["items"], where)))
@@ -412,7 +412,7 @@ class _Encoder:
         for s in order:
             o = pos_of[s["name"]]
             name(o, s["name"])
-            u(o + 8, _int(s["hash"], "hash de esquema"))
+            u(o + 8, _int(s["hash"], "schema hash"))
             u(o + 12, s["size"])
             ptr(o + 16, fields_at[s["name"]])
             u(o + 20, len(s["fields"]))

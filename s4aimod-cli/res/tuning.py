@@ -20,7 +20,7 @@ def parse(data):
         return ET.fromstring(data, parser=xml_parser())
     except (ET.ParseError, ValueError, LookupError) as e:
         line, col = getattr(e, "position", (None, None))
-        raise S4Error("BAD_FORMAT", f"XML no válido: {e}", line=line, column=col) from None
+        raise S4Error("BAD_FORMAT", f"invalid XML: {e}", line=line, column=col) from None
 
 
 def dump(root, like=b""):
@@ -75,12 +75,12 @@ def step(e, seg, path):
     ch = kids(e)
     hit = [c for c in ch if c.get("n") == seg]
     if len(hit) > 1:
-        raise S4Error("AMBIGUOUS", f"varios elementos con n={seg}; usa su posición", path=path)
+        raise S4Error("AMBIGUOUS", f"several elements with n={seg}; use their position", path=path)
     if hit:
         return hit[0]
     if re.fullmatch(r"-?\d+", seg) and -len(ch) <= int(seg) < len(ch):
         return ch[int(seg)]
-    raise S4Error("ITEM_NOT_FOUND", f"no existe '{seg}' en la ruta '{path}'",
+    raise S4Error("ITEM_NOT_FOUND", f"'{seg}' does not exist in path '{path}'",
                   available=[c.get("n") or i for i, c in enumerate(ch)][:50])
 
 
@@ -95,7 +95,7 @@ def fragment(text):
     """XML fragment with one or several elements."""
     ch = kids(parse(f"<x>{text}</x>".encode("utf-8")))
     if not ch:
-        raise S4Error("BAD_VALUE", "el fragmento XML no contiene elementos")
+        raise S4Error("BAD_VALUE", "the XML fragment contains no elements")
     return [copy.deepcopy(c) for c in ch]
 
 
@@ -107,7 +107,7 @@ def set_value(root, path, val=None, attrs=None):
     e = find(root, path)
     if val is not None:
         if kids(e):
-            raise S4Error("BAD_VALUE", f"'{path}' tiene hijos; no admite un valor simple", children=len(kids(e)))
+            raise S4Error("BAD_VALUE", f"'{path}' has children; it does not take a simple value", children=len(kids(e)))
         for c in list(e):
             e.remove(c)          # the comment described the old value
         e.text = val
@@ -123,11 +123,11 @@ def insert(root, path, xml, at=None):
     e = find(root, path)
     new = fragment(xml)
     if value(e):
-        raise S4Error("BAD_VALUE", f"'{path}' contiene un valor, no una lista")
+        raise S4Error("BAD_VALUE", f"'{path}' contains a value, not a list")
     names = {c.get("n") for c in kids(e)} - {None}
     for n in new:
         if n.get("n") in names:
-            raise S4Error("EXISTS", f"ya existe un hijo n={n.get('n')} en '{path}'")
+            raise S4Error("EXISTS", f"there is already a child n={n.get('n')} in '{path}'")
     ch = kids(e)
     pos = len(e) if at is None or at >= len(ch) else list(e).index(ch[at])
     for i, n in enumerate(new):
@@ -139,7 +139,7 @@ def insert(root, path, xml, at=None):
 def replace(root, path, xml):
     e = find(root, path)
     if e is root:
-        raise S4Error("BAD_VALUE", "no se puede reemplazar la raíz; usa `package put`")
+        raise S4Error("BAD_VALUE", "the root cannot be replaced; use `package put`")
     new = fragment(xml)
     parent = next(p for p in root.iter() if any(c is e for c in p))
     i = next(i for i, c in enumerate(parent) if c is e)
@@ -152,7 +152,7 @@ def replace(root, path, xml):
 def delete(root, path):
     e = find(root, path)
     if e is root:
-        raise S4Error("BAD_VALUE", "no se puede borrar la raíz; usa `package remove`")
+        raise S4Error("BAD_VALUE", "the root cannot be deleted; use `package remove`")
     next(p for p in root.iter() if any(c is e for c in p)).remove(e)
     _reindent(root)
 

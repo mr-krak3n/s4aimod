@@ -21,8 +21,8 @@ from ..res import combined, namemap, objects, stbl, tuning
 
 COMBINED_TUNING = 0x62E94D38
 SCHEMA_VERSION = 2
-ASSUMPTION = ("el grupo de la clave es el del recurso combined tuning de origen; "
-              "no se ha podido comprobar contra el juego")
+ASSUMPTION = ("the key's group is that of the source combined tuning resource; "
+              "it could not be checked against the game")
 
 # Instances (u64) are stored as SQLite integers (signed 64 bits).
 # `comb` is the instance of the combined tuning that contains the row (NULL if it is a real resource).
@@ -56,7 +56,7 @@ def _int(v, what, bits=64):
     if isinstance(v, str) and v.strip().isdecimal():
         v = int(v)
     if not isinstance(v, int) or not 0 <= v < 1 << bits:
-        raise S4Error("BAD_VALUE", f"{what} no válido: {v!r}")
+        raise S4Error("BAD_VALUE", f"invalid {what}: {v!r}")
     return v
 
 
@@ -71,10 +71,10 @@ def _guard(fn):
         try:
             return fn(self, *a, **kw)
         except sqlite3.OperationalError as e:
-            raise S4Error("IO", f"error del índice: {e}", path=self.path) from None
+            raise S4Error("IO", f"index error: {e}", path=self.path) from None
         except sqlite3.DatabaseError as e:
-            raise S4Error("BAD_FORMAT", f"índice dañado: {e}", path=self.path,
-                          hint="borra el fichero y reconstrúyelo") from None
+            raise S4Error("BAD_FORMAT", f"corrupt index: {e}", path=self.path,
+                          hint="delete the file and rebuild it") from None
     return run
 
 
@@ -109,7 +109,7 @@ def _root_attrs(data):
         p.feed(data[i:i + 4096])
         for _, e in p.read_events():
             return e.attrib
-    raise S4Error("BAD_FORMAT", "XML sin elemento raíz")
+    raise S4Error("BAD_FORMAT", "XML without root element")
 
 
 def _clean(s):
@@ -128,7 +128,7 @@ class Index:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         except OSError as e:
-            raise S4Error("IO", f"no se puede crear la carpeta del índice: {e}", path=self.path) from None
+            raise S4Error("IO", f"cannot create the index folder: {e}", path=self.path) from None
         try:
             self._open()
         except BaseException:
@@ -154,7 +154,7 @@ class Index:
                 {_NAMES};PRAGMA user_version={SCHEMA_VERSION};COMMIT;""")
             return
         if have and not (version and {"packages", "resources", "strings"} <= have):
-            raise S4Error("BAD_FORMAT", "el fichero es una base de datos que no es un índice", path=self.path)
+            raise S4Error("BAD_FORMAT", "the file is a database that is not an index", path=self.path)
         drop = "".join(f"DROP TABLE {t};" for t in ("packages", "resources", "strings") if t in have)
         db.executescript(f"BEGIN;{drop}{_SCHEMA}{_NAMES};PRAGMA user_version={SCHEMA_VERSION};COMMIT;")
 
@@ -175,7 +175,7 @@ class Index:
         start = time.perf_counter()
         for label, folder in folders.items():
             if not os.path.isdir(folder):
-                raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta '{label}': {folder}", path=str(folder))
+                raise S4Error("FILE_NOT_FOUND", f"folder '{label}' does not exist: {folder}", path=str(folder))
         db = self.db
         known = {(s, p): (i, size, mt, w) for i, s, p, size, mt, w in db.execute("SELECT * FROM packages")}
         res = {"scanned": 0, "updated": 0, "unchanged": 0, "removed": 0}
@@ -183,7 +183,7 @@ class Index:
         for label, folder in folders.items():
             def failed(e, label=label):
                 blind.append((label, str(e.filename)))
-                warnings.append({"source": label, "package": str(e.filename), "message": f"carpeta ilegible: {e}"})
+                warnings.append({"source": label, "package": str(e.filename), "message": f"unreadable folder: {e}"})
             for base, dirs, files in os.walk(os.path.abspath(folder), onerror=failed):
                 dirs.sort(key=str.lower)
                 for name in sorted(files, key=str.lower):
@@ -193,7 +193,7 @@ class Index:
                     try:
                         st = os.stat(path)
                     except OSError as e:
-                        warnings.append({"source": label, "package": path, "message": f"ilegible: {e}"})
+                        warnings.append({"source": label, "package": path, "message": f"unreadable: {e}"})
                         continue
                     res["scanned"] += 1
                     seen.add((label, path))
@@ -251,7 +251,7 @@ class Index:
                 with dbpf.Package.open(path) as p:
                     self._resources(pkg, p, warnings)
             except (S4Error, OSError) as e:
-                warnings.append({"message": f"paquete ilegible: {getattr(e, 'message', e)}"})
+                warnings.append({"message": f"unreadable package: {getattr(e, 'message', e)}"})
                 if isinstance(e, OSError):
                     mtime = -1      # transient failure (locked file): retried
             self.db.execute("UPDATE packages SET mtime=?, warnings=? WHERE id=?",
@@ -261,7 +261,7 @@ class Index:
     def _resources(self, pkg, p, warnings):
         entries = [e for e in p.entries if not e.deleted]
         if not entries:
-            warnings.append({"message": "paquete sin recursos"})
+            warnings.append({"message": "package without resources"})
             return
         failed = {}
 
@@ -342,7 +342,7 @@ class Index:
             args.append(_clean(name).casefold())
         if type is not None:
             where.append("r.type = ?")
-            args.append(_int(type, "tipo", 32))
+            args.append(_int(type, "type", 32))
         if instance is not None:
             where.append("r.inst = ?")
             args.append(_signed(_int(instance, "instancia")))
@@ -506,7 +506,7 @@ class Index:
     def tuning_xml(self, s, itype=None):
         """XML of a tuning. If it is in several places the original wins: source
         "game", Delta path, loose resource before combined, and last path."""
-        s = _int(s, "id de tuning")
+        s = _int(s, "tuning id")
         rows = self.db.execute(
             "SELECT r.type, r.grp, r.iname, r.cls, r.module, r.name, r.comb, r.node, p.source, p.path "
             "FROM resources r JOIN packages p ON p.id = r.pkg WHERE r.inst=? AND r.iname IS NOT NULL "
@@ -519,8 +519,8 @@ class Index:
                     wanted = types.parse(str(itype))
             rows = [r for r in rows if r[0] == wanted]
         if not rows:
-            raise S4Error("ITEM_NOT_FOUND", f"no hay tuning con s={s} en el índice", s=str(s),
-                          itype=itype, hint="reconstruye el índice si faltan paquetes")
+            raise S4Error("ITEM_NOT_FOUND", f"there is no tuning with s={s} in the index", s=str(s),
+                          itype=itype, hint="rebuild the index if packages are missing")
         rows.sort(key=lambda r: (r[8] != "game", "delta" not in r[9].lower(), r[6] is not None))
         if len({r[0] for r in rows}) > 1:
             cands = {}
@@ -528,7 +528,7 @@ class Index:
                 o = {**_item(r[0], r[1], s), "class": r[3], "name": r[5], "source": r[8], "package": r[9]}
                 _tuning_type(o, r[2])
                 cands.setdefault(r[0], o)
-            raise S4Error("AMBIGUOUS", f"varios tipos de tuning tienen s={s}; indica el tipo",
+            raise S4Error("AMBIGUOUS", f"several tuning types have s={s}; give the type",
                           candidates=list(cands.values()))
         error = None
         for i, (type_, grp, iname, cls, module, name, comb, node, src, path) in enumerate(rows):
@@ -540,7 +540,7 @@ class Index:
                         xml = _extract(self._combined_of(p, path, dbpf.Key(COMBINED_TUNING, grp, _unsigned(comb))),
                                        node, s, iname)
             except OSError as e:
-                error = S4Error("IO", f"no se puede leer {path}: {e}", path=path)
+                error = S4Error("IO", f"cannot read {path}: {e}", path=path)
                 continue
             except S4Error as e:
                 error = e
@@ -572,7 +572,7 @@ class Index:
             except S4Error:
                 raise
             except Exception as ex:
-                raise S4Error("BAD_FORMAT", f"combined tuning dañado: {ex}") from None
+                raise S4Error("BAD_FORMAT", f"corrupt combined tuning: {ex}") from None
             while len(self._combined) > 1:
                 self._combined.pop(next(iter(self._combined)))
         self._combined[full] = got
@@ -628,13 +628,13 @@ class Index:
             for node, s in sorted(nodes):
                 try:
                     if c.attrs(node).get("s") != s:
-                        raise ValueError("la posición ya no es la indexada")
+                        raise ValueError("the position is no longer the indexed one")
                     out.append(c.element(node))
                 except S4Error:
                     raise
                 except Exception as e:
-                    raise S4Error("BAD_FORMAT", f"no se puede extraer el tuning {s}: {e}", path=path,
-                                  hint="reconstruye el índice con `s4aimod-cli index build`") from None
+                    raise S4Error("BAD_FORMAT", f"cannot extract tuning {s}: {e}", path=path,
+                                  hint="rebuild the index with `s4aimod-cli index build`") from None
         return out
 
 
@@ -642,7 +642,7 @@ def _open_package(path):
     try:
         return dbpf.Package.open(path)
     except OSError as e:
-        raise S4Error("IO", f"no se puede leer {path}: {e}", path=path) from None
+        raise S4Error("IO", f"cannot read {path}: {e}", path=path) from None
 
 
 class _Transaction:
@@ -679,9 +679,9 @@ def _extract(c, node, s, iname):
     except S4Error:
         raise
     except Exception as ex:
-        raise S4Error("BAD_FORMAT", f"combined tuning dañado: {ex}") from None
+        raise S4Error("BAD_FORMAT", f"corrupt combined tuning: {ex}") from None
     if e is None:
-        raise S4Error("ITEM_NOT_FOUND", f"s={s} ya no está en el combined tuning; reconstruye el índice")
+        raise S4Error("ITEM_NOT_FOUND", f"s={s} is no longer in the combined tuning; rebuild the index")
     return tuning.dump(e)
 
 

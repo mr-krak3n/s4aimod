@@ -33,7 +33,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -56,14 +56,14 @@ def _inject(manager):
         for target in _get(Types.INTERACTION, TARGET_INTERACTION_IDS):
             dialog = getattr(target, 'picker_dialog', None)
             if dialog is None or not hasattr(dialog._tuned_values, 'categories'):
-                logger.error('{} no tiene un selector con categorías', target)
+                logger.error('{} has no picker with categories', target)
                 continue
             current = dialog._tuned_values.categories
             tags = {category.tag for category in current}
             added = tuple(c for c in categories if c.tag not in tags)
             dialog._tuned_values = dialog._tuned_values.clone_with_overrides(categories=current + added)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

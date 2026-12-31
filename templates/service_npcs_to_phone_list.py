@@ -31,7 +31,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -44,7 +44,7 @@ def _inject(manager):
             return
         for target in _get(Types.INTERACTION, TARGET_INTERACTION_IDS):
             if not hasattr(target, 'service_npcs'):
-                logger.error('{} no es una lista de servicios', target)
+                logger.error('{} is not a list of services', target)
                 continue
             current = tuple(target.service_npcs)
             known = [entry.service_npc for entry in current]
@@ -55,7 +55,7 @@ def _inject(manager):
                         known.append(entry.service_npc)
             target.service_npcs = current
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

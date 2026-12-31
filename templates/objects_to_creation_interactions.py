@@ -31,7 +31,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -58,7 +58,7 @@ def _inject(manager):
                 for definition_id, like_id in additions:
                     definition = definition_manager.get(definition_id)
                     if definition is None:
-                        logger.error('No existe la definición {}', definition_id)
+                        logger.error('Definition {} does not exist', definition_id)
                         continue
                     found = False
                     for data in _creation_data(interaction):
@@ -70,9 +70,9 @@ def _inject(manager):
                             entry = entry_type({'weight': entries[like_id].weight, 'definition': definition})
                             data.definitions = tuple(data.definitions) + (entry,)
                     if not found:
-                        logger.error('{} no crea la definición {}', interaction, like_id)
+                        logger.error('{} does not create definition {}', interaction, like_id)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

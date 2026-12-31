@@ -19,10 +19,10 @@ MODULES = (meta, package, stbl, tuning, simdata, cas, image, audio, script, conf
 
 def build_parser():
     p = Parser(prog="s4aimod-cli", parents=[global_flags()],
-               description="Inspecciona, crea y edita mods de Los Sims 4. La salida es JSON, salvo en los "
-                           "comandos de lectura con --json (texto por defecto).")
+               description="Inspect, create and edit mods for The Sims 4. The output is JSON, except in "
+                           "read commands with --json (text by default).")
     p.add_argument("--version", action="version", version=__version__)
-    sub = p.add_subparsers(dest="_group", metavar="COMANDO", required=True)
+    sub = p.add_subparsers(dest="_group", metavar="COMMAND", required=True)
     for m in MODULES:
         m.register(sub)
     return p
@@ -56,7 +56,7 @@ def run(argv, config_path=None, debug=False, depth=0, text=False):
             if text and hasattr(args, "_text") and not args.json and not getattr(args, "pretty", False):
                 shown = args._text(data, args)
                 if shown is not None:
-                    return "\n".join([f"# aviso: {w}" for w in ctx.warnings] + [shown]), 0
+                    return "\n".join([f"# warning: {w}" for w in ctx.warnings] + [shown]), 0
         return {"ok": True, "command": name, "data": data, "warnings": ctx.warnings}, 0
     except S4Error as e:
         env = _failure(name, e)
@@ -70,7 +70,7 @@ def run(argv, config_path=None, debug=False, depth=0, text=False):
     except OSError as e:
         if debug:
             traceback.print_exc()
-        err = S4Error("IO", f"error de entrada/salida: {e.strerror or e}", path=str(e.filename or ""))
+        err = S4Error("IO", f"input/output error: {e.strerror or e}", path=str(e.filename or ""))
         return _failure(name, err), err.exit_code
     except Exception as e:
         if debug:

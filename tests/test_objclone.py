@@ -204,7 +204,7 @@ class CloneTest(unittest.TestCase):
         summary = {"groups": [{"index": 0, "editable": "vertices"}, {"index": 1, "editable": "full"}]}
         with mock.patch.object(objclone.mlod, "info", return_value=summary):
             c = run(res)
-        self.assertEqual(len([w for w in c.warnings if "los grupos [0] " in w]), 2, c.warnings)
+        self.assertEqual(len([w for w in c.warnings if "groups [0] of " in w]), 2, c.warnings)
         self.assertTrue(any("0x00000007" in w for w in c.warnings), c.warnings)
 
     def test_errores(self):

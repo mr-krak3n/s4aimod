@@ -12,21 +12,21 @@ EXIT = {
 
 # code -> (exit class, explanation)
 CODES = {
-    "INTERNAL": ("internal", "Fallo no previsto de la herramienta"),
-    "USAGE": ("usage", "Argumentos incorrectos o incompatibles"),
-    "BAD_VALUE": ("usage", "Un valor no tiene el formato o rango esperado"),
-    "AMBIGUOUS": ("usage", "El selector coincide con varios recursos; details.candidates los lista"),
-    "FILE_NOT_FOUND": ("not_found", "El fichero o carpeta no existe"),
-    "RESOURCE_NOT_FOUND": ("not_found", "Ningún recurso coincide con el selector"),
-    "ITEM_NOT_FOUND": ("not_found", "El elemento pedido dentro del recurso no existe"),
-    "BAD_FORMAT": ("format", "El contenido no es válido o está dañado"),
-    "UNSUPPORTED": ("format", "Formato o versión reconocidos pero no soportados"),
-    "EXISTS": ("refused", "El destino ya existe; usa --force"),
-    "NOT_A_WORKSPACE": ("not_found", "El workspace no está creado; créalo con `workspace init`"),
-    "PROTECTED_PATH": ("refused", "La ruta pertenece al juego y nunca se modifica"),
-    "IO": ("external", "Error del sistema al leer o escribir"),
-    "TOOL_MISSING": ("external", "Falta una herramienta externa o dependencia opcional"),
-    "TOOL_FAILED": ("external", "Una herramienta externa devolvió un error"),
+    "INTERNAL": ("internal", "Unexpected failure of the tool"),
+    "USAGE": ("usage", "Wrong or incompatible arguments"),
+    "BAD_VALUE": ("usage", "A value does not have the expected format or range"),
+    "AMBIGUOUS": ("usage", "The selector matches several resources; details.candidates lists them"),
+    "FILE_NOT_FOUND": ("not_found", "The file or folder does not exist"),
+    "RESOURCE_NOT_FOUND": ("not_found", "No resource matches the selector"),
+    "ITEM_NOT_FOUND": ("not_found", "The requested item inside the resource does not exist"),
+    "BAD_FORMAT": ("format", "The content is invalid or corrupt"),
+    "UNSUPPORTED": ("format", "Recognized but unsupported format or version"),
+    "EXISTS": ("refused", "The destination already exists; use --force"),
+    "NOT_A_WORKSPACE": ("not_found", "The workspace has not been created; create it with `workspace init`"),
+    "PROTECTED_PATH": ("refused", "The path belongs to the game and is never modified"),
+    "IO": ("external", "System error while reading or writing"),
+    "TOOL_MISSING": ("external", "An external tool or optional dependency is missing"),
+    "TOOL_FAILED": ("external", "An external tool returned an error"),
 }
 
 

@@ -6,12 +6,12 @@ from .errors import S4Error
 
 
 class Reader:
-    def __init__(self, data, pos=0, what="recurso"):
+    def __init__(self, data, pos=0, what="resource"):
         self.data, self.pos, self.what = data, pos, what
 
     def take(self, n):
         if n < 0 or self.pos + n > len(self.data):
-            raise S4Error("BAD_FORMAT", f"{self.what}: datos truncados",
+            raise S4Error("BAD_FORMAT", f"{self.what}: truncated data",
                           offset=self.pos, wanted=n, size=len(self.data))
         b = self.data[self.pos:self.pos + n]
         self.pos += n
@@ -32,8 +32,8 @@ class Reader:
 
 def cstring(data, pos):
     if not 0 <= pos < len(data):
-        raise S4Error("BAD_FORMAT", "desplazamiento de cadena fuera del recurso", offset=pos)
+        raise S4Error("BAD_FORMAT", "string offset outside the resource", offset=pos)
     end = data.find(b"\0", pos)
     if end < 0:
-        raise S4Error("BAD_FORMAT", "cadena sin terminador", offset=pos)
+        raise S4Error("BAD_FORMAT", "unterminated string", offset=pos)
     return data[pos:end].decode("utf-8", "surrogateescape")

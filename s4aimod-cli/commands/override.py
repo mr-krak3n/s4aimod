@@ -47,7 +47,7 @@ def _from_package(path, want):
                 found = root.get("i", "tuning")
                 tid = types.TUNING_IDS.get(found)
                 if tid is None:
-                    raise S4Error("UNSUPPORTED", f"tipo de tuning desconocido en el combined: {found}")
+                    raise S4Error("UNSUPPORTED", f"unknown tuning type in the combined tuning: {found}")
                 key = Key(tid, g or 0, inst)
                 if not any(k == key for k, _, _ in out):
                     out.append((key, tuning.dump(root), "combined"))
@@ -62,14 +62,14 @@ def _simdata_in(path, key):
 
 def _pick(hits, sel):
     if not hits:
-        raise S4Error("RESOURCE_NOT_FOUND", f"no se encuentra el recurso: {sel}", selector=sel)
+        raise S4Error("RESOURCE_NOT_FOUND", f"resource not found: {sel}", selector=sel)
     keys = list(dict.fromkeys(h[0] for h in hits))
     if len(keys) > 1 and not is_instance(sel):  # group 0 accepts any, but the exact key takes precedence
         exact = Key.parse(sel)
         if exact in keys:
             return next(h for h in hits if h[0] == exact)
     if len(keys) > 1:
-        raise S4Error("AMBIGUOUS", f"varios recursos coinciden con: {sel}",
+        raise S4Error("AMBIGUOUS", f"several resources match: {sel}",
                       candidates=[{"key": str(k), "type": types.name(k.type)} for k in keys[:50]])
     return hits[0]
 
@@ -78,7 +78,7 @@ def _locate_in_files(args, ctx, want, tuning_only=False):
     found = []                                  # (package, key, bytes, origin)
     for src in args.source:
         if not os.path.isfile(src):
-            raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {src}", path=src)
+            raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {src}", path=src)
         hits = _from_package(src, want)
         if tuning_only:          # a SimData shares the instance of its tuning
             hits = [h for h in hits if h[0].type in types.TUNING]
@@ -86,9 +86,9 @@ def _locate_in_files(args, ctx, want, tuning_only=False):
             key, data, origin = _pick(hits, args.selector)
             found.append((src, key, data, origin))
     if not found:
-        raise S4Error("RESOURCE_NOT_FOUND", f"no se encuentra el recurso: {args.selector}", selector=args.selector)
+        raise S4Error("RESOURCE_NOT_FOUND", f"resource not found: {args.selector}", selector=args.selector)
     if len(found) > 1:
-        ctx.warn(f"está en {len(found)} paquetes; se usa {found[0][0]}")
+        ctx.warn(f"it is in {len(found)} packages; {found[0][0]} is used")
     src, key, data, origin = found[0]
     sim = None
     if not args.no_simdata and types.kind(key.type) == "tuning":
@@ -114,15 +114,15 @@ def _locate_in_index(args, ctx, want, keep_group=True):
             if info.get("assumption") and keep_group:          # it is about the group of the key
                 ctx.warn(info["assumption"])
             if info.get("superseded_by"):
-                ctx.warn("este tuning solo está en un combined tuning que una actualización del juego sustituye "
-                         f"sin él ({info['superseded_by']}): es probable que el juego ya no lo use")
+                ctx.warn("this tuning is only in a combined tuning that a game update replaces "
+                         f"without it ({info['superseded_by']}): the game probably no longer uses it")
             if info["other_locations"]:
-                ctx.warn(f"está en {len(info['other_locations']) + 1} sitios; se usa {src}")
+                ctx.warn(f"it is in {len(info['other_locations']) + 1} places; {src} is used")
         else:
             key = Key(t, g, inst)
             rows = [r for r in ix.where(key) if not r["combined"]]
             if not rows:
-                raise S4Error("RESOURCE_NOT_FOUND", f"{key} no está en el índice", key=str(key))
+                raise S4Error("RESOURCE_NOT_FOUND", f"{key} is not in the index", key=str(key))
             rows.sort(key=lambda r: r["source"] != "game")
             src, origin = rows[0]["package"], "standalone"
             with Package.open(src) as p:
@@ -150,7 +150,7 @@ def _commented(args, ctx, pkg, key, data):
         with commenter(args, ctx, own) as annotate:
             return annotate(data)
     except Exception as e:                      # a comment never prevents copying
-        ctx.warn(f"sin comentarios: {e}")
+        ctx.warn(f"without comments: {e}")
         return data
 
 
@@ -158,7 +158,7 @@ def override(args, ctx):
     want = _selector(args.selector)
     src, key, data, origin, sim = (_locate_in_files if args.source else _locate_in_index)(args, ctx, want)
     if origin == "combined" and args.source:
-        ctx.warn("XML reconstruido desde combined tuning: revisa el resultado")
+        ctx.warn("XML rebuilt from combined tuning: check the result")
 
     def run(p):
         changes = [put_change(p, key, _commented(args, ctx, p, key, data))]
@@ -171,11 +171,11 @@ def override(args, ctx):
 
 
 def register(sub):
-    p = command(sub, "override", override, "mod que sustituye un recurso existente")
-    p.add_argument("selector", help="T:G:I, tipo:0:instancia o instancia")
-    p.add_argument("--from", dest="source", action="append", help="paquete de origen (repetible); sin él, el índice")
-    p.add_argument("--db", help="fichero del índice")
+    p = command(sub, "override", override, "mod that replaces an existing resource")
+    p.add_argument("selector", help="T:G:I, type:0:instance or instance")
+    p.add_argument("--from", dest="source", action="append", help="source package (repeatable); without it, the index")
+    p.add_argument("--db", help="index file")
     p.add_argument("--no-simdata", action="store_true")
-    p.add_argument("--package", help="mod al que añadirlo (sin él se crea)")
+    p.add_argument("--package", help="mod to add it to (created if omitted)")
     add_comment_flags(p, db=False)
     add_write(p)

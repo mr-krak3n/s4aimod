@@ -58,7 +58,7 @@ def weight_table(g):
     names = []
     for b in g["bones"]:
         if not BONE.match(b):
-            raise SceneError("grupo %d: nombre de hueso no válido: %s" % (g["index"], b))
+            raise SceneError("group %d: invalid bone name: %s" % (g["index"], b))
         names.append("0x%08X" % int(b, 16))
     out = []
     for pairs in g["weights"]:
@@ -112,12 +112,12 @@ def topology(g, weights):
 def make_object(g):
     n, tris = len(g["positions"]) // 3, g["triangles"]
     if len(g["uvs"]) > 8:
-        raise SceneError("grupo %d: Blender admite como mucho 8 capas de UV" % g["index"])
+        raise SceneError("group %d: Blender supports at most 8 UV layers" % g["index"])
     weights = weight_table(g)
     origin, faces, loose = topology(g, weights)
     positions, normals = g["positions"], g.get("normals")
 
-    name = str(g.get("name") or "grupo %d" % g["index"])
+    name = str(g.get("name") or "group %d" % g["index"])
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([to_blender(positions[3 * i:3 * i + 3]) for i in origin], [], faces)
     mesh.update()
@@ -159,7 +159,7 @@ def make_object(g):
     for bone in g["bones"]:
         key = "0x%08X" % int(bone, 16) if BONE.match(bone) else None
         if key is None:
-            raise SceneError("grupo %d: nombre de hueso no válido: %s" % (g["index"], bone))
+            raise SceneError("group %d: invalid bone name: %s" % (g["index"], bone))
         if key not in groups:
             groups[key] = obj.vertex_groups.new(name=key)
     batches = {}
@@ -235,7 +235,7 @@ def read_group(obj, mesh, warnings):
         uv_count, color_count = info["uvs"], info["colors"]
         has_normals, has_weights, stored = info["normals"], info["weights"], info["loose"]
     except (KeyError, TypeError, ValueError):
-        raise SceneError("el objeto «%s» ha perdido sus datos de s4aimod-cli" % obj.name) from None
+        raise SceneError("object \"%s\" has lost its s4aimod-cli data" % obj.name) from None
 
     matrix = obj.matrix_world.copy()
     moved = matrix != Matrix.Identity(4)
@@ -255,7 +255,7 @@ def read_group(obj, mesh, warnings):
                 bones.append(name)
             slot[vg.index] = bones.index(name)
         else:
-            warnings.append("«%s»: el grupo de vértices «%s» no es un hueso y se ignora" % (obj.name, vg.name))
+            warnings.append("\"%s\": vertex group \"%s\" is not a bone and is ignored" % (obj.name, vg.name))
 
     positions, weights = [], []
     for v in mesh.vertices:
@@ -389,35 +389,35 @@ def import_(job):
     try:
         done = bpy.ops.wm.open_mainfile(filepath=job["input"], load_ui=False, use_scripts=False)
     except RuntimeError as e:
-        raise SceneError("Blender no puede abrir el fichero: %s" % str(e).strip()) from None
+        raise SceneError("Blender cannot open the file: %s" % str(e).strip()) from None
     if "FINISHED" not in done:
-        raise SceneError("Blender no puede abrir el fichero")
+        raise SceneError("Blender cannot open the file")
     if bpy.context.object is not None and bpy.context.object.mode != "OBJECT":
         bpy.ops.object.mode_set(mode="OBJECT")
     scenes = [bpy.context.scene] + list(bpy.data.scenes)
     scene = next((s for s in scenes if "s4aimod_doc" in s), None)
     if scene is None:
-        raise SceneError("este .blend no se creó con s4aimod-cli")
+        raise SceneError("this .blend was not created with s4aimod-cli")
     meta = json.loads(scene["s4aimod_doc"])
 
     warnings, objects = [], {}
     for obj in scene.objects:
         if "s4aimod_index" not in obj:
             if obj.type == "MESH":
-                warnings.append("«%s» no es un grupo de la malla y se ignora" % obj.name)
+                warnings.append("\"%s\" is not a group of the mesh and is ignored" % obj.name)
             continue
         index = obj["s4aimod_index"]
         if not isinstance(index, int):
-            raise SceneError("«%s»: s4aimod_index no es un número" % obj.name)
+            raise SceneError("\"%s\": s4aimod_index is not a number" % obj.name)
         if obj.type != "MESH":
-            raise SceneError("«%s» ya no es una malla" % obj.name)
+            raise SceneError("\"%s\" is no longer a mesh" % obj.name)
         if index in objects:
-            raise SceneError("«%s» y «%s» son del mismo grupo (%d): deja solo uno (une o borra el otro)"
+            raise SceneError("\"%s\" and \"%s\" belong to the same group (%d): keep only one (join or delete the other)"
                              % (objects[index].name, obj.name, index))
         objects[index] = obj
     for index in meta.get("groups", []):
         if index not in objects:
-            warnings.append("falta el objeto del grupo %d: se queda como estaba" % index)
+            warnings.append("the object of group %d is missing: it is left as it was" % index)
 
     # a hidden object is not evaluated: it is made visible (the file is not saved)
     shown = bpy.data.collections.new("s4aimod_import")

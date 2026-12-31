@@ -12,9 +12,9 @@ from .config import save
 from .index import index_path
 from .project import MANIFEST
 
-GITIGNORE = """# recursos del juego: no se publican
+GITIGNORE = """# game resources: not to be published
 reference/
-# salida de construcción
+# build output
 mods/*/build/
 __pycache__/
 *.bak*
@@ -46,41 +46,41 @@ def status_of(root, values):
 
     def folder(key, valid, why):
         v = values.get(key)
-        fix = f"s4aimod-cli config detect --save (o s4aimod-cli config set {key} RUTA)"
+        fix = f"s4aimod-cli config detect --save (or s4aimod-cli config set {key} PATH)"
         if not v:
-            check(key, "missing", "sin configurar", fix)
+            check(key, "missing", "not configured", fix)
         elif not valid(v):
-            check(key, "warning", f"{why}: {v}", f"s4aimod-cli config set {key} RUTA")
+            check(key, "warning", f"{why}: {v}", f"s4aimod-cli config set {key} PATH")
         else:
             check(key, "ok", v)
 
-    folder("game_folder", detect.is_game, "no contiene el ejecutable del juego")
-    folder("mods_folder", os.path.isdir, "no existe la carpeta")
+    folder("game_folder", detect.is_game, "does not contain the game executable")
+    folder("mods_folder", os.path.isdir, "the folder does not exist")
     creator = values.get("creator_name")
-    check("creator_name", "ok" if creator else "missing", creator or "sin configurar",
-          None if creator else "s4aimod-cli config set creator_name NOMBRE")
-    for key, why in (("python37", "necesario para compilar scripts"), ("unpyc3", "necesario para descompilar"),
-                     ("ffmpeg", "necesario para exportar audio a WAV"),
-                     ("blender", "necesario para convertir mallas a .blend")):
+    check("creator_name", "ok" if creator else "missing", creator or "not configured",
+          None if creator else "s4aimod-cli config set creator_name NAME")
+    for key, why in (("python37", "needed to compile scripts"), ("unpyc3", "needed to decompile"),
+                     ("ffmpeg", "needed to export audio to WAV"),
+                     ("blender", "needed to convert meshes to .blend")):
         value = config.tool(values, key)
         if value and os.path.exists(value):
             check(key, "ok", value, optional=True)
         else:
             check(key, "missing", why, config.tool_fix(key), True)
     pillow = importlib.util.find_spec("PIL") is not None
-    check("pillow", "ok" if pillow else "missing", "instalado" if pillow else "necesario para convertir PNG",
+    check("pillow", "ok" if pillow else "missing", "instalado" if pillow else "needed to convert PNG",
           None if pillow else f'"{sys.executable}" -m pip install Pillow', True)
     index = index_path(values)
     if os.path.isfile(index):
         check("index", "ok", index)
     else:
-        check("index", "missing", "sin índice de recursos del juego",
-              "s4aimod-cli index build" if values.get("game_folder") else "configura game_folder y s4aimod-cli index build")
+        check("index", "missing", "no index of game resources",
+              "s4aimod-cli index build" if values.get("game_folder") else "configure game_folder and s4aimod-cli index build")
 
     projects = _projects(root)
     steps = [c["fix"] for c in checks if c["status"] != "ok" and not c.get("optional")]
     if not projects:
-        steps.append('s4aimod-cli project init workspace/mods/MiMod --name "Mi Mod"')
+        steps.append('s4aimod-cli project init workspace/mods/MyMod --name "My Mod"')
     return {"checks": checks, "projects": projects, "next_steps": steps}
 
 
@@ -89,7 +89,7 @@ def init(args, ctx):
     root = workspace.ROOT
     name = None if args.creator_name is None else args.creator_name.strip()
     if name == "":
-        raise S4Error("BAD_VALUE", "--creator-name no puede estar vacío")
+        raise S4Error("BAD_VALUE", "--creator-name cannot be empty")
     found, candidates, missing = detect.propose()
     changes, kept = detect.plan(ctx.user_config, found)
     games = [*candidates.get("game_folder", []), *([found["game_folder"]] if "game_folder" in found else [])]
@@ -118,7 +118,7 @@ def init(args, ctx):
         if save_keys:
             save(ctx, values)
     for k, v in candidates.items():
-        ctx.warn(f"varios candidatos para {k}, no se elige ninguno: {'; '.join(v)}")
+        ctx.warn(f"several candidates for {k}, none is chosen: {'; '.join(v)}")
     res = {"root": root, "created": [*(d + os.sep for d in new_dirs), *(p for p, _ in new_files)],
            "detected": found, "candidates": candidates, "not_found": missing, "saved": save_keys,
            "not_saved": not_saved, **status_of(root, values)}
@@ -134,9 +134,9 @@ def status(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "workspace", "carpeta de trabajo para mods (workspace/ del repositorio)")
-    p = command(g, "init", init, "crea lo que falte del workspace y detecta el juego")
-    p.add_argument("--creator-name", help="nombre de creador; se guarda en la configuración")
-    p.add_argument("--no-save", action="store_true", help="no guarda lo detectado en la configuración de usuario")
-    p.add_argument("--dry-run", action="store_true", help="informa sin escribir nada")
-    command(g, "status", status, "qué está listo, qué falta y siguientes pasos")
+    g = group(sub, "workspace", "working folder for mods (workspace/ of the repository)")
+    p = command(g, "init", init, "create whatever the workspace lacks and detect the game")
+    p.add_argument("--creator-name", help="creator name; saved in the configuration")
+    p.add_argument("--no-save", action="store_true", help="do not save what was detected in the user configuration")
+    p.add_argument("--dry-run", action="store_true", help="report without writing anything")
+    command(g, "status", status, "what is ready, what is missing and next steps")

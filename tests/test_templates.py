@@ -338,6 +338,38 @@ class TemplatesTest(unittest.TestCase):
         self.game.run("outcomes_to_interactions", ADDITIONS={1: (2,)})
         self.assertEqual(target.outcome._tested_outcomes, ("own", "new"))
 
+    def test_tests_to_interactions(self):
+        class Tests(list):
+            """Double of TestList: copies the list when built."""
+
+            def __init__(self, items=()):
+                super().__init__(items)
+                self.run_list = list(self)
+
+        original = Tests(("own",))
+        target = self.game.add("INTERACTION", 1, test_globals=original)
+        self.game.add("INTERACTION", 2, test_globals=Tests(("own", "new")))
+        self.game.run("tests_to_interactions", ADDITIONS={1: (2,)})
+        self.assertEqual(target.test_globals.run_list, ["own", "new"])
+        self.assertEqual(original, ["own"])
+
+    def test_loot_to_interactions(self):
+        loaded = []
+        factory = types.SimpleNamespace(
+            on_affordance_loaded_callback=lambda affordance, extra: loaded.append((affordance, extra)))
+        plain = Slots(factory=None)
+        with_callback = Slots(factory=factory)
+
+        def add(cls, extra):
+            cls._additional_basic_extras = (cls._additional_basic_extras or []) + [extra]
+
+        target = self.game.add("INTERACTION", 1, _additional_basic_extras=None,
+                               add_additional_basic_extra=classmethod(add))
+        self.game.add("INTERACTION", 2, basic_extras=(plain, with_callback))
+        self.game.run("loot_to_interactions", ADDITIONS={1: (2,)})
+        self.assertEqual(target._additional_basic_extras, [plain, with_callback])
+        self.assertEqual(loaded, [(target, with_callback)])
+
     def test_animation_constraints_to_interactions(self):
         own = self.game.add("INTERACTION", 1, _auto_constraints=None,
                             _auto_constraint_is_canonical=False)

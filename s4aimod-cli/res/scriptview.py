@@ -29,7 +29,7 @@ def _codes(root):
 def find(paths, word, partial=False):
     """{defined: [{module, name, kind, args}], used: [{module, in: [functions]}]}."""
     if not word:
-        raise S4Error("BAD_VALUE", "indica un nombre")
+        raise S4Error("BAD_VALUE", "give a name")
     raw = word.encode("utf-8")
     match = (lambda s: word in s) if partial else (lambda s: s == word)
     defined, used, seen = [], [], set()
@@ -189,8 +189,8 @@ def _locate(paths, target):
                         best = n, path, name
                     break
     if best is None:
-        raise S4Error("ITEM_NOT_FOUND", f"ningún módulo coincide con: {target}",
-                      hint=f"busca dónde está con `s4aimod-cli script find {parts[0]}`")
+        raise S4Error("ITEM_NOT_FOUND", f"no module matches: {target}",
+                      hint=f"find where it is with `s4aimod-cli script find {parts[0]}`")
     return best[1], best[2], ".".join(parts[best[0]:])
 
 
@@ -263,7 +263,7 @@ def show(paths, targets, tools, cache=None, full=False):
             got = _bytecode(path, module, symbol)
         name = f"{module}.{symbol}" if symbol else module
         if got is None:
-            errors.append(S4Error("ITEM_NOT_FOUND", f"{module} no define {symbol}; puede ser heredado",
+            errors.append(S4Error("ITEM_NOT_FOUND", f"{module} does not define {symbol}; it may be inherited",
                                   hint=f"s4aimod-cli script show {module} | s4aimod-cli script find {symbol.split('.')[-1]}"))
             continue
         items.append({"target": name, "form": got[1], "text": got[0]})

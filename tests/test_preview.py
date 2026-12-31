@@ -383,7 +383,7 @@ class Command(test_sim.SimHome):
         self.assertFalse(warnings)
         self.assertNotEqual(before, after)
         warnings, before, after = self.draw({"0xA": 0.5})
-        self.assertIn("no cambia nada", warnings[0])
+        self.assertIn("changes nothing", warnings[0])
         self.assertEqual(before, after)
         warnings, before, after = self.draw({"yfheadNose_Wide": 1})     # the tuning cancels it with `Scale` 0
         self.assertFalse(warnings)
@@ -392,9 +392,9 @@ class Command(test_sim.SimHome):
     def test_what_is_not_shown(self):
         warnings = self.draw({"0xC": 1, "0xD": 1, "0xE": 1})[0]
         self.assertEqual(len(warnings), 2)
-        self.assertIn("2 rasgos", warnings[0])
+        self.assertIn("2 traits", warnings[0])
         self.assertIn(f"0x{14:016X}", warnings[0])
-        self.assertIn(f"1 mapas de deformación faltan o no se pueden leer: 0x{3:016X}", warnings[1])
+        self.assertIn(f"1 deformation maps are missing or cannot be read: 0x{3:016X}", warnings[1])
 
     def test_maps(self):
         self.resources[Key(dmap.DMAP, 0, 3)] = self.shrink()
@@ -463,7 +463,7 @@ class Command(test_sim.SimHome):
         warnings, (r, g, b) = center()                              # without tone or texture: gray, with a warning
         self.assertEqual(r, g)
         self.assertEqual(len(warnings), 1)
-        self.assertIn("2 texturas o piezas", warnings[0])
+        self.assertIn("2 textures or parts", warnings[0])
         self.assertIn(f"0x{0x77D6:016X}", warnings[0])
 
     def test_errors(self):

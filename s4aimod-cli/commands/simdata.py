@@ -23,7 +23,7 @@ def locate(doc, path):
     """(container, key) of a path like "instance.rows.0.field" or simply "field"."""
     segs = [s for s in re.split(r"[./]", path) if s]
     if not segs:
-        raise S4Error("BAD_VALUE", "ruta vacía")
+        raise S4Error("BAD_VALUE", "empty path")
     if segs[0] not in doc:
         inst = next((i for i in doc["instances"] if i["name"] == segs[0]), None)
         if inst is not None:
@@ -37,7 +37,7 @@ def locate(doc, path):
     else:
         cur = doc
     if not segs:
-        raise S4Error("BAD_VALUE", f"la ruta no llega a un valor: {path}")
+        raise S4Error("BAD_VALUE", f"the path does not reach a value: {path}")
     for i, s in enumerate(segs):
         if isinstance(cur, dict):
             k = s
@@ -49,7 +49,7 @@ def locate(doc, path):
             ok = False
             k = s
         if not ok:
-            raise S4Error("ITEM_NOT_FOUND", f"no existe '{s}' en la ruta '{path}'",
+            raise S4Error("ITEM_NOT_FOUND", f"'{s}' does not exist in path '{path}'",
                           available=list(cur)[:50] if isinstance(cur, dict) else None)
         if i == len(segs) - 1:
             return cur, k
@@ -92,10 +92,10 @@ def import_(args, ctx):
         doc = doc["simdata"]
     if not isinstance(doc, dict) or not isinstance(doc.get("schemas"), list) or not isinstance(
             doc.get("instances"), list):
-        raise S4Error("BAD_VALUE", "se esperaba {version, schemas, instances}")
+        raise S4Error("BAD_VALUE", "{version, schemas, instances} was expected")
     key = Key.parse(args.key)
     if key.type != types.SIMDATA:
-        raise S4Error("BAD_VALUE", "la clave no es de tipo simdata")
+        raise S4Error("BAD_VALUE", "the key is not of type simdata")
     with guard("SimData"):
         data = simdata.encode(doc)
     return edit_package(args, ctx, args.package, lambda p: real_changes([put_change(p, key, data)]))
@@ -117,7 +117,7 @@ def clone(args, ctx):
     if args.tuning_type:
         tid = types.TUNING_IDS.get(args.tuning_type.lower())
         if tid is None:
-            raise S4Error("BAD_VALUE", f"tipo de tuning desconocido: {args.tuning_type}")
+            raise S4Error("BAD_VALUE", f"unknown tuning type: {args.tuning_type}")
 
     def run(p):
         e, doc = load(p, args.selector)
@@ -129,40 +129,40 @@ def clone(args, ctx):
                 group_ = types.simdata_group(found[0])
         key = Key(types.SIMDATA, group_, inst)
         if p.find(key):
-            raise S4Error("EXISTS", f"ya existe {key}", key=str(key))
+            raise S4Error("EXISTS", f"{key} already exists", key=str(key))
         if len(doc["instances"]) == 1:
             doc["instances"][0]["name"] = args.new_name
         else:
-            ctx.warn("el SimData tiene varias instancias: no se renombra ninguna")
+            ctx.warn("the SimData has several instances: none is renamed")
         with guard(str(key)):
             return [put_change(p, key, simdata.encode(doc))], {"key": str(key), "source": str(e.key)}
     return edit_package(args, ctx, args.package, run)
 
 
 def register(sub):
-    g = group(sub, "simdata", "SimData binario")
+    g = group(sub, "simdata", "binary SimData")
 
     def cmd(name, func, help, selector=True):
         p = command(g, name, func, help)
         if selector:
             p.add_argument("package")
-            p.add_argument("selector", help="T:G:I o instancia")
+            p.add_argument("selector", help="T:G:I or instance")
         return p
 
-    p = cmd("get", get, "SimData como JSON")
-    p.add_argument("--path", help="p. ej. campo o instancia.rows.0.campo")
-    p = cmd("set", set_, "cambia un valor")
+    p = cmd("get", get, "SimData as JSON")
+    p.add_argument("--path", help="e.g. field or instance.rows.0.field")
+    p = cmd("set", set_, "change a value")
     p.add_argument("--path", required=True)
-    p.add_argument("--value", required=True, help="JSON o texto, @fichero o -")
+    p.add_argument("--value", required=True, help="JSON or text, @file or -")
     add_write(p)
     p = cmd("import", import_, "JSON -> SimData", selector=False)
-    p.add_argument("json", help="JSON, @fichero o -")
-    p.add_argument("--key", required=True, help="T:G:I de destino")
-    p.add_argument("--package", help="paquete de entrada (sin él se crea)")
+    p.add_argument("json", help="JSON, @file or -")
+    p.add_argument("--key", required=True, help="destination T:G:I")
+    p.add_argument("--package", help="input package (created if omitted)")
     add_write(p)
-    add_write(cmd("export", export, "SimData -> JSON (sin --out lo devuelve)"), in_place=False)
-    p = cmd("clone", clone, "copia para un tuning nuevo")
+    add_write(cmd("export", export, "SimData -> JSON (returned without --out)"), in_place=False)
+    p = cmd("clone", clone, "copy for a new tuning")
     p.add_argument("--new-name", required=True)
-    p.add_argument("--instance", help="hex o d:decimal")
-    p.add_argument("--tuning-type", help="tipo del tuning nuevo (fija el grupo)")
+    p.add_argument("--instance", help="hex or d:decimal")
+    p.add_argument("--tuning-type", help="type of the new tuning (sets the group)")
     add_write(p)

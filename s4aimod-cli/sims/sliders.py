@@ -46,13 +46,13 @@ def hotspot(data):
         version, who, species, occult, level, _, _, region = struct.unpack_from("<4I4B", data)
         count = data[40]
         if version != 15 or len(data) != 41 + 42 * count:
-            raise ValueError(f"versión {version}, {len(data)} bytes")
+            raise ValueError(f"version {version}, {len(data)} bytes")
         pairs = []
         for i in range(count):                      # view, mirror?, two factors; left, right, up, down
             left, right, up, down = struct.unpack_from("<4Q", data, 51 + 42 * i)
             pairs += [(left, right), (right, left), (up, down), (down, up)]
     except (struct.error, IndexError, ValueError) as e:
-        raise S4Error("BAD_FORMAT", f"punto de arrastre no compatible: {e}") from None
+        raise S4Error("BAD_FORMAT", f"unsupported drag point: {e}") from None
     return who, species, occult, level, region, [p for p in pairs if p[0]]
 
 
@@ -61,9 +61,9 @@ def modifier(data):
     try:
         version, who, region = struct.unpack_from("<3I", Rcol.parse(data).chunks[0])
     except (struct.error, IndexError) as e:
-        raise S4Error("BAD_FORMAT", f"sim_modifier dañado: {e}") from None
+        raise S4Error("BAD_FORMAT", f"corrupt sim_modifier: {e}") from None
     if version != 144:
-        raise S4Error("BAD_FORMAT", f"sim_modifier de versión {version}")
+        raise S4Error("BAD_FORMAT", f"sim_modifier version {version}")
     return who, region
 
 

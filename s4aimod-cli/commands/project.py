@@ -41,10 +41,10 @@ def _slug(text):
 def _manifest(folder):
     path = os.path.join(folder, MANIFEST)
     if not os.path.isfile(path):
-        raise S4Error("FILE_NOT_FOUND", f"no es un proyecto (falta {MANIFEST}): {folder}", path=path)
+        raise S4Error("FILE_NOT_FOUND", f"not a project ({MANIFEST} is missing): {folder}", path=path)
     m = parse_json(read_file(path).decode("utf-8-sig", "replace"))
     if not isinstance(m, dict) or not all(isinstance(m.get(k), str) and m[k] for k in ("name", "creator")):
-        raise S4Error("BAD_FORMAT", f"{MANIFEST} necesita 'name' y 'creator'", path=path)
+        raise S4Error("BAD_FORMAT", f"{MANIFEST} needs 'name' and 'creator'", path=path)
     return m, f"{_slug(m['creator'])}_{_slug(m['name'])}"
 
 
@@ -59,14 +59,14 @@ def init(args, ctx):
     folder = os.path.abspath(args.folder)
     ctx.guard_write(folder)
     if os.path.exists(os.path.join(folder, MANIFEST)) and not args.force:
-        raise S4Error("EXISTS", f"ya es un proyecto: {folder}", path=folder)
+        raise S4Error("EXISTS", f"it is already a project: {folder}", path=folder)
     creator = args.creator or ctx.config.get("creator_name") or "Creator"
     script = scripts.template(args.name, creator)
     files = {MANIFEST: to_json_bytes({"name": args.name, "creator": creator}),
              f"scripts/{_slug(creator + '_' + args.name).lower()}.py": script.encode("utf-8")}
     for rel in files:
         if os.path.exists(os.path.join(folder, rel)) and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {rel}", path=os.path.join(folder, rel))
+            raise S4Error("EXISTS", f"already exists: {rel}", path=os.path.join(folder, rel))
     if not os.path.exists(os.path.join(folder, NOTES)):          # never overwritten, not even with --force
         files[NOTES] = NOTES_TEMPLATE.format(name=args.name).encode("utf-8")
     if not args.dry_run:
@@ -87,7 +87,7 @@ def _files(folder):
 
 def _add(pkg, key, data, origin):
     if pkg.find(key):
-        raise S4Error("EXISTS", f"dos ficheros producen la clave {key}", key=str(key), file=origin)
+        raise S4Error("EXISTS", f"two files produce the key {key}", key=str(key), file=origin)
     pkg.add(key, data)
 
 
@@ -101,7 +101,7 @@ def _tuning(pkg, folder):
             itype = root.get("i") if root.tag == "I" else "tuning"
             tid = types.TUNING_IDS.get(itype)
             if not name or tid is None:
-                raise S4Error("BAD_VALUE", f"{path}: la raíz necesita n y un tipo i conocido")
+                raise S4Error("BAD_VALUE", f"{path}: the root needs n and a known type i")
             if root.get("s") is None:
                 root.set("s", str(high_bit64(name)))
             inst = int(root.get("s"))
@@ -121,7 +121,7 @@ def _strings(pkg, folder, manifest):
             continue
         doc = parse_json(read_file(path).decode("utf-8-sig", "replace"))
         if not isinstance(doc, dict) or "strings" not in doc:
-            raise S4Error("BAD_VALUE", f"{path}: se esperaba {{locale, strings}}", file=path)
+            raise S4Error("BAD_VALUE", f"{path}: {{locale, strings}} was expected", file=path)
         name = str(doc.get("name") or "strings")        # without name, all into the same table
         code = stbl.parse_locale(doc.get("locale") or "en-US")
         t = tables.setdefault(name, {"by": {}, "fill": False})
@@ -130,7 +130,7 @@ def _strings(pkg, folder, manifest):
         texts = {k: text for k, _, text in before}
         clash = [k for k, _, text in rows if texts.get(k, text) != text]
         if clash:
-            raise S4Error("EXISTS", f"{path}: el texto 0x{clash[0]:08X} ya tiene otro valor en ese idioma", file=path)
+            raise S4Error("EXISTS", f"{path}: text 0x{clash[0]:08X} already has another value in that language", file=path)
         before += [r for r in rows if r[0] not in texts]
         t["fill"] = t["fill"] or bool(doc.get("fill_locales", True))
     for name, t in tables.items():
@@ -157,7 +157,7 @@ def _images(ctx, folder):
         ext = os.path.splitext(path)[1]
         key = _image_key(path)
         if key is None:
-            ctx.warn(f"imagen ignorada (ni T_G_I ni .png/.dds): {path}")
+            ctx.warn(f"image ignored (neither T_G_I nor .png/.dds): {path}")
             continue
         data = read_file(path)
         if ext.lower() in (".png", ".dds") and types.kind(key.type) == "image":
@@ -212,25 +212,25 @@ def build(args, ctx):
     out = os.path.abspath(args.out or os.path.join(folder, "build", stem + ".package"))
     script_out = os.path.splitext(out)[0] + ".ts4script"
     if os.path.splitext(out)[1].lower() != ".package":
-        raise S4Error("BAD_VALUE", "--out debe terminar en .package")
+        raise S4Error("BAD_VALUE", "--out must end in .package")
     src = os.path.join(folder, "scripts")
     has_scripts = any(f.lower().endswith(".py") for f in _files(src))
     pictures = _images(ctx, folder)
     pkg = _assemble(folder, manifest, pictures)
     if not pkg.entries and not has_scripts:
-        raise S4Error("BAD_VALUE", "el proyecto no tiene nada que construir", path=folder)
+        raise S4Error("BAD_VALUE", "the project has nothing to build", path=folder)
     outputs = ([out] if pkg.entries else []) + ([script_out] if has_scripts else [])
     for path in outputs:
         ctx.guard_write(path)
         if os.path.exists(path) and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {path}", path=path)
+            raise S4Error("EXISTS", f"already exists: {path}", path=path)
     # outputs of a previous build that the project no longer produces
     stale = [p for p, made in ((out, pkg.entries), (script_out, has_scripts))
              if not args.out and not made and os.path.isfile(p)]
     for path in stale if args.force else ():
         ctx.guard_write(path)
     if stale and not args.force:
-        ctx.warn("quedan salidas antiguas que no se instalan (--force las borra): " + ", ".join(stale))
+        ctx.warn("old outputs remain that are not installed (--force deletes them): " + ", ".join(stale))
     # first what can fail (python37, compiling), so as not to leave anything half done
     if not args.dry_run:
         python37 = ctx.need("python37") if has_scripts else None
@@ -238,7 +238,7 @@ def build(args, ctx):
         if has_scripts:
             r = scripts.compile_dir(src, script_out, python37, stdlib=ctx.config.get("python37_stdlib"))
             if r["skipped"]:
-                ctx.warn("ficheros que no se empaquetan: " + ", ".join(map(str, r["skipped"][:20])))
+                ctx.warn("files that are not packaged: " + ", ".join(map(str, r["skipped"][:20])))
     commented = comment_sources(args, ctx, folder)
     if commented and not args.dry_run:
         pkg = _assemble(folder, manifest, pictures)       # the package carries the already commented XML
@@ -273,22 +273,22 @@ def install(args, ctx):
         if made and os.path.isfile(path):
             built.append(path)
         elif made:
-            ctx.warn(f"falta construir {stem + ext}: ejecuta `s4aimod-cli project build`")
+            ctx.warn(f"{stem + ext} still has to be built: run `s4aimod-cli project build`")
     if not built:
-        raise S4Error("FILE_NOT_FOUND", "no hay nada construido: ejecuta `s4aimod-cli project build`", path=build_dir)
+        raise S4Error("FILE_NOT_FOUND", "nothing has been built: run `s4aimod-cli project build`", path=build_dir)
     mods = ctx.need("mods_folder")
     if not os.path.isdir(mods):
-        raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta de mods: {mods}", path=mods)
+        raise S4Error("FILE_NOT_FOUND", f"the mods folder does not exist: {mods}", path=mods)
     dest = os.path.join(os.path.abspath(mods), stem)
     pairs = [(p, os.path.join(dest, os.path.basename(p))) for p in built]
     for ext, made in produces.items():
         old = os.path.join(dest, stem + ext)
         if not made and os.path.isfile(old):
-            ctx.warn(f"en Mods queda una copia antigua que este proyecto ya no produce; bórrala si sobra: {old}")
+            ctx.warn(f"Mods still has an old copy that this project no longer produces; delete it if not needed: {old}")
     for _, to in pairs:
         ctx.guard_write(to)
         if os.path.exists(to) and not args.force:
-            raise S4Error("EXISTS", f"ya existe: {to}", path=to)
+            raise S4Error("EXISTS", f"already exists: {to}", path=to)
     if not args.dry_run:
         os.makedirs(dest, exist_ok=True)
         for source, to in pairs:
@@ -317,7 +317,7 @@ def deploy(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "project", "proyectos de mod")
+    g = group(sub, "project", "mod projects")
 
     def cmd(name, func, help):
         p = command(g, name, func, help)
@@ -326,14 +326,14 @@ def register(sub):
         p.add_argument("--dry-run", action="store_true")
         return p
 
-    p = cmd("init", init, "carpeta de proyecto nueva")
+    p = cmd("init", init, "new project folder")
     p.add_argument("--name", required=True)
     p.add_argument("--creator")
-    p = cmd("build", build, "proyecto -> .package y .ts4script")
-    p.add_argument("--out", help="ruta del .package")
+    p = cmd("build", build, "project -> .package and .ts4script")
+    p.add_argument("--out", help="path of the .package")
     add_comment_flags(p)
-    cmd("install", install, "copia lo construido a mods_folder")
-    p = command(g, "deploy", deploy, "construye y copia a mods_folder, sustituyendo la versión anterior del proyecto")
+    cmd("install", install, "copy what was built to mods_folder")
+    p = command(g, "deploy", deploy, "build and copy to mods_folder, replacing the previous version of the project")
     p.add_argument("folder")
     p.add_argument("--dry-run", action="store_true")
     add_comment_flags(p)

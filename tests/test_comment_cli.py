@@ -60,7 +60,7 @@ class Edits(CommentBase):
         env, code = self.run_cli("tuning", "insert", pkg, str(BUFF_KEY), "--path", "items",
                                  "--xml", "<T>55555</T><T>88888</T>", "--in-place", "--db", self.db)
         self.assertEqual(code, 0, env)
-        self.assertTrue(any("índice" in w for w in env["warnings"]), env)
+        self.assertTrue(any("index" in w for w in env["warnings"]), env)
         self.assertIn("<T>55555<!--Buff: yo:rasgo--></T>", self.text(pkg))
         self.assertIn("<T>88888</T>", self.text(pkg))
 

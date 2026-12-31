@@ -48,7 +48,7 @@ class Override(NoIndex):
         data, warnings = self.override("o.package")
         self.assertIn(b"7654321<!--Buff: otro:buff--></T>", data)
         self.assertIn(b"0x0000BEEF<!--Hello--></T>", data)
-        self.assertIn("índice", " ".join(warnings))
+        self.assertIn("index", " ".join(warnings))
 
     def test_no_comments_and_other_types(self):
         self.assertEqual(self.override("o.package", "--no-comments"), (self.data, []))

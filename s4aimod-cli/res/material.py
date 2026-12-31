@@ -14,7 +14,7 @@ def _count(r, size):
     """Number of entries of `size` bytes that follow, checking that they fit."""
     n = r.u32()
     if n * size > len(r.data) - r.pos:
-        raise S4Error("BAD_FORMAT", f"{r.what}: datos truncados", entries=n, size=len(r.data))
+        raise S4Error("BAD_FORMAT", f"{r.what}: truncated data", entries=n, size=len(r.data))
     return n
 
 
@@ -24,7 +24,7 @@ def _textures(chunk):
     version = r.u32()
     r.take(20)
     if r.take(4) != b"MTRL" or version != 0x103:
-        raise S4Error("UNSUPPORTED", "material no reconocido", version=version)
+        raise S4Error("UNSUPPORTED", "unrecognized material", version=version)
     r.take(8)
     n = _count(r, 16)
     out = []
@@ -41,7 +41,7 @@ def _states(chunk):
     r = Reader(chunk, 4, "MTST")
     version = r.u32()
     if version != 0x300:
-        raise S4Error("UNSUPPORTED", "versión de MTST no soportada", version=version)
+        raise S4Error("UNSUPPORTED", "unsupported MTST version", version=version)
     r.take(8)
     n = _count(r, 12)
     return [r.unpack("3I")[::2] for _ in range(n)]

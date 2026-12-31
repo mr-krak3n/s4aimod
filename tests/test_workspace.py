@@ -93,7 +93,7 @@ class Init(Sandbox):
         self.assertEqual((got["root"], self.read("workspace/.gitignore")), (self.ws, "mío".encode()))
         for rel in ("mods", "reference"):
             self.assertTrue(os.path.exists(os.path.join(self.ws, rel)), rel)
-        self.assertIn('s4aimod-cli project init workspace/mods/MiMod --name "Mi Mod"', got["next_steps"])
+        self.assertIn('s4aimod-cli project init workspace/mods/MyMod --name "My Mod"', got["next_steps"])
         got = self.ok("workspace", "init")
         self.assertEqual(got["created"], [])
 

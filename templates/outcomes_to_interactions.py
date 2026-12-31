@@ -29,7 +29,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -49,17 +49,17 @@ def _inject(manager):
         for target_id, source_ids in ADDITIONS.items():
             for target in _get(Types.INTERACTION, (target_id,)):
                 if not hasattr(target.outcome, '_tested_outcomes'):
-                    logger.error('{} no tiene resultados condicionados', target)
+                    logger.error('{} has no tested outcomes', target)
                     continue
                 for source in _get(Types.INTERACTION, source_ids):
                     added = getattr(source.outcome, '_tested_outcomes', None)
                     if not added:
-                        logger.error('{} no define tested_outcomes', source)
+                        logger.error('{} does not define tested_outcomes', source)
                         continue
                     current = tuple(target.outcome._tested_outcomes)
                     target.outcome._tested_outcomes = current + _new(current, added)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

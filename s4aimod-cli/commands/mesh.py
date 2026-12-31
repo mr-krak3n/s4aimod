@@ -32,7 +32,7 @@ def _codec(type_):
 
 
 def _not_mesh(key):
-    return S4Error("BAD_VALUE", f"{key} no es una malla (model, model_lod o geometry)", key=str(key))
+    return S4Error("BAD_VALUE", f"{key} is not a mesh (model, model_lod or geometry)", key=str(key))
 
 
 class _Project:
@@ -61,7 +61,7 @@ class _Project:
     def file(self, key):
         paths = self.paths[key]
         if len(paths) > 1:
-            raise S4Error("EXISTS", f"dos ficheros producen la clave {key}", key=str(key), files=paths)
+            raise S4Error("EXISTS", f"two files produce the key {key}", key=str(key), files=paths)
         return paths[0]
 
     def data(self, e):
@@ -78,9 +78,9 @@ def _find(pkg, sel):
     inst = parse_int(sel, 64, "instancia")
     hits = [e for e in live(pkg) if e.key.instance == inst and e.key.type in CODECS]
     if not hits:
-        raise S4Error("RESOURCE_NOT_FOUND", f"ninguna malla coincide con: {sel}", selector=sel)
+        raise S4Error("RESOURCE_NOT_FOUND", f"no mesh matches: {sel}", selector=sel)
     if len(hits) > 1:
-        raise S4Error("AMBIGUOUS", f"varios recursos coinciden con: {sel}", candidates=candidates(hits))
+        raise S4Error("AMBIGUOUS", f"several resources match: {sel}", candidates=candidates(hits))
     return hits[0]
 
 
@@ -93,7 +93,7 @@ def _read(args):
 def _extension(path):
     ext = path.lower().rsplit(".", 1)[-1]
     if ext not in ("blend", "json"):
-        raise S4Error("BAD_VALUE", "el fichero de malla debe terminar en .blend o .json", path=path)
+        raise S4Error("BAD_VALUE", "the mesh file must end in .blend or .json", path=path)
     return ext
 
 
@@ -106,7 +106,7 @@ def info(args, ctx):
 
 def export(args, ctx):
     if not args.out:
-        raise S4Error("USAGE", "indica --out FICHERO.blend|.json")
+        raise S4Error("USAGE", "give --out FILE.blend|.json")
     ext = _extension(args.out)
     path = target(args, ctx, args.package)
     key, data = _read(args)
@@ -135,21 +135,21 @@ def _document(path, ctx):
 
 def import_(args, ctx):
     if args.out and same_file(args.out, args.file):
-        raise S4Error("USAGE", "--out es el propio fichero de la malla")
+        raise S4Error("USAGE", "--out is the mesh file itself")
     doc = _document(args.file, ctx)
     text = args.key or doc.get("key")
     if not isinstance(text, str):
-        raise S4Error("BAD_VALUE", "la malla no dice a qué recurso pertenece: indica --key T:G:I")
+        raise S4Error("BAD_VALUE", "the mesh does not say which resource it belongs to: give --key T:G:I")
     key = Key.parse(text)
     if key.type not in CODECS:
         raise _not_mesh(key)
     kind = CODECS[key.type][1]
     if doc.get("kind") != kind:
-        raise S4Error("BAD_VALUE", f"la malla es de clase {doc.get('kind')!r} y {key} necesita {kind!r}",
+        raise S4Error("BAD_VALUE", f"the mesh is of class {doc.get('kind')!r} and {key} needs {kind!r}",
                       key=str(key))
     lod = doc.get("lod") if args.lod is None else args.lod
     if lod is not None and (not isinstance(lod, int) or isinstance(lod, bool)):
-        raise S4Error("BAD_VALUE", f"lod no válido: {lod!r}")
+        raise S4Error("BAD_VALUE", f"invalid lod: {lod!r}")
 
     def convert(data):
         with guard(str(key)):
@@ -162,8 +162,8 @@ def import_(args, ctx):
         e = p.find(key)
         if e is None:
             raise S4Error("RESOURCE_NOT_FOUND",
-                          f"{key} no está en {args.package}: copia antes el original con "
-                          f"`s4aimod-cli override {key} --from PAQUETE_DEL_JUEGO --package {args.package} --in-place`",
+                          f"{key} is not in {args.package}: copy the original first with "
+                          f"`s4aimod-cli override {key} --from GAME_PACKAGE --package {args.package} --in-place`",
                           key=str(key))
         new, changes = convert(p.data(e))
         if changes:
@@ -174,15 +174,15 @@ def import_(args, ctx):
 
 def _import_project(args, ctx, key, lod, convert):
     if args.out or not args.in_place:
-        raise S4Error("USAGE", "en un proyecto `mesh import` solo admite --in-place")
+        raise S4Error("USAGE", "in a project `mesh import` only allows --in-place")
     folder = args.package
     p = _Project(folder)
     e = p.find(key)
     if e is None:
         raise S4Error("RESOURCE_NOT_FOUND",
-                      f"{key} no está en {os.path.join(folder, 'resources')}: trae el objeto con "
-                      f"`s4aimod-cli object clone <objeto> --project {folder} --name NOMBRE`, o el recurso con "
-                      f"`s4aimod-cli override {key} --out X.package` y "
+                      f"{key} is not in {os.path.join(folder, 'resources')}: bring the object with "
+                      f"`s4aimod-cli object clone <object> --project {folder} --name NAME`, or the resource with "
+                      f"`s4aimod-cli override {key} --out X.package` and "
                       f"`s4aimod-cli package extract X.package --all --out {os.path.join(folder, 'resources')}`",
                       key=str(key))
     path = p.file(key)
@@ -201,24 +201,24 @@ def _import_project(args, ctx, key, lod, convert):
 
 
 def register(sub):
-    g = group(sub, "mesh", "mallas 3D de objetos (MODL, MLOD) y CAS (GEOM); los .blend necesitan Blender")
+    g = group(sub, "mesh", "3D meshes of objects (MODL, MLOD) and CAS (GEOM); .blend files need Blender")
 
     def cmd(name, func, help):
         p = command(g, name, func, help)
-        p.add_argument("--lod", type=int, help="nivel de detalle de un MODL (ver `lods` en `mesh info`; por defecto, el primero incrustado)")
+        p.add_argument("--lod", type=int, help="level of detail of a MODL (see `lods` in `mesh info`; default: the first embedded one)")
         return p
 
     def source(p):
-        p.add_argument("package", help="paquete o carpeta de un proyecto")
-        p.add_argument("selector", help="T:G:I o instancia")
+        p.add_argument("package", help="package or folder of a project")
+        p.add_argument("selector", help="T:G:I or instance")
 
-    source(cmd("info", info, "grupos, vértices y materiales de una malla"))
-    p = cmd("export", export, "a .blend o .json (--out)")
+    source(cmd("info", info, "groups, vertices and materials of a mesh"))
+    p = cmd("export", export, "to .blend or .json (--out)")
     source(p)
     add_write(p, in_place=False)
-    p = cmd("import", import_, ".blend/.json -> malla de un paquete que ya tiene el original")
-    p.add_argument("file", help="fichero .blend o .json")
+    p = cmd("import", import_, ".blend/.json -> mesh of a package that already has the original")
+    p.add_argument("file", help=".blend or .json file")
     p.add_argument("--package", required=True,
-                   help="paquete (ver `override`) o carpeta de proyecto (ver `object clone`) con el original")
-    p.add_argument("--key", help="T:G:I (por defecto, el que trae la malla)")
+                   help="package (see `override`) or project folder (see `object clone`) with the original")
+    p.add_argument("--key", help="T:G:I (default: the one the mesh carries)")
     add_write(p)

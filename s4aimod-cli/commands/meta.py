@@ -11,15 +11,15 @@ from ..core.errors import CODES, EXIT, S4Error
 from .common import add_page, command, json_input, page
 
 FORMATS = [  # (format, read, write, notes)
-    ("package (DBPF 2.x)", True, True, "recursos no tocados byte a byte"),
+    ("package (DBPF 2.x)", True, True, "untouched resources byte for byte"),
     ("tuning XML", True, True, ""), ("stbl v5", True, True, ""), ("simdata 0x100/0x101", True, True, ""),
-    ("cas_part 27-52", True, True, "solo campos editables"), ("object_definition", True, True, ""),
-    ("object_catalog", True, True, "name_key, description_key y price"),
-    ("name_map", True, True, "vía merge/put"), ("combined_tuning", True, False, "extracción con `override`"),
-    ("dst/dds/rle2/rles image", True, True, "exportar/importar PNG necesita Pillow"),
-    ("lrle/jpeg image", True, False, ""), ("snr/sns audio", True, True, "exportar a WAV necesita ffmpeg"),
-    ("modl/mlod/geom mesh", True, True, "editar una malla existente; .blend necesita Blender"),
-    ("ts4script (Python 3.7)", True, True, "compile/decompile necesitan Python 3.7"),
+    ("cas_part 27-52", True, True, "editable fields only"), ("object_definition", True, True, ""),
+    ("object_catalog", True, True, "name_key, description_key and price"),
+    ("name_map", True, True, "via merge/put"), ("combined_tuning", True, False, "extraction with `override`"),
+    ("dst/dds/rle2/rles image", True, True, "exporting/importing PNG needs Pillow"),
+    ("lrle/jpeg image", True, False, ""), ("snr/sns audio", True, True, "exporting to WAV needs ffmpeg"),
+    ("modl/mlod/geom mesh", True, True, "edit an existing mesh; .blend needs Blender"),
+    ("ts4script (Python 3.7)", True, True, "compile/decompile need Python 3.7"),
 ]
 
 
@@ -83,18 +83,18 @@ def schema(args, ctx):
     hits = [describe_parser(n, p) for n, p in leaves(build_parser())
             if not want or n == want or n.startswith(want + " ")]
     if not hits:
-        raise S4Error("ITEM_NOT_FOUND", f"no existe el comando: {want}")
+        raise S4Error("ITEM_NOT_FOUND", f"the command does not exist: {want}")
     return {"commands": hits}
 
 
 def batch(args, ctx):
     from ..cli import run
     if ctx.depth:
-        raise S4Error("USAGE", "batch no se puede anidar")
+        raise S4Error("USAGE", "batch cannot be nested")
     jobs = json_input(args.file if args.file == "-" else "@" + removeprefix(args.file, "@"))
     if not isinstance(jobs, list) or not all(
             isinstance(j, list) and all(isinstance(x, str) for x in j) for j in jobs):
-        raise S4Error("BAD_VALUE", "se esperaba una lista JSON de listas de argumentos")
+        raise S4Error("BAD_VALUE", "a JSON list of argument lists was expected")
     results, failed, code = [], None, 0
     for i, argv in enumerate(jobs):
         env, rc = run(argv, config_path=ctx.config_path if ctx.explicit else None, debug=ctx.debug, depth=1)
@@ -108,7 +108,7 @@ def batch(args, ctx):
                 break
     data = {"total": len(jobs), "run": len(results), "failed": sum(not r["ok"] for r in results), "results": results}
     if failed:
-        e = S4Error(failed[1]["code"], f"falló el comando {failed[0]} del lote: {failed[1]['message']}",
+        e = S4Error(failed[1]["code"], f"batch command {failed[0]} failed: {failed[1]['message']}",
                     index=failed[0])
         e.data = data
         raise e
@@ -135,15 +135,15 @@ def types_(args, ctx):
 
 
 def register(sub):
-    command(sub, "capabilities", capabilities, "versión, comandos, formatos, herramientas y códigos de error")
-    p = command(sub, "schema", schema, "argumentos de los comandos en JSON")
-    p.add_argument("command", nargs="*", help="comando o grupo (vacío = todos)")
-    p = command(sub, "batch", batch, "ejecuta una lista JSON de argv")
-    p.add_argument("file", help="fichero JSON o - (stdin)")
-    p.add_argument("--keep-going", action="store_true", help="no parar en el primer fallo")
-    p = command(sub, "hash", hash_, "hashes FNV de un texto")
+    command(sub, "capabilities", capabilities, "version, commands, formats, tools and error codes")
+    p = command(sub, "schema", schema, "command arguments as JSON")
+    p.add_argument("command", nargs="*", help="command or group (empty = all)")
+    p = command(sub, "batch", batch, "run a JSON list of argv")
+    p.add_argument("file", help="JSON file or - (stdin)")
+    p.add_argument("--keep-going", action="store_true", help="do not stop at the first failure")
+    p = command(sub, "hash", hash_, "FNV hashes of a text")
     p.add_argument("text")
-    p = command(sub, "types", types_, "tabla de tipos de recurso")
-    p.add_argument("filter", nargs="?", help="texto en nombre o id")
+    p = command(sub, "types", types_, "table of resource types")
+    p.add_argument("filter", nargs="?", help="text in name or id")
     p.add_argument("--kind", choices=types.KINDS)
     add_page(p, 0)

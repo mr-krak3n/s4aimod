@@ -45,12 +45,12 @@ def fetch(text, source, target):
             out = "".join(s.get("trans", "") for s in doc["sentences"])
             if out:
                 return out
-            error = "respuesta vacía"
+            error = "empty response"
         except (OSError, ValueError, LookupError, TypeError, AttributeError) as e:
             error = f"{type(e).__name__}: {e}"
         if attempt < 2:
             time.sleep(2 ** attempt)
-    raise S4Error("TOOL_FAILED", f"el traductor no responde: {error}")
+    raise S4Error("TOOL_FAILED", f"the translator is not responding: {error}")
 
 
 def _letters(text):

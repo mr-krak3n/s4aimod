@@ -31,7 +31,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -61,9 +61,9 @@ def _inject(manager):
                             action.number_of_unlocks_to_grant += len(added)
                         break
                 else:
-                    logger.error('El rasgo {} no tiene una acción de desbloqueo', trait)
+                    logger.error('Trait {} has no unlock action', trait)
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

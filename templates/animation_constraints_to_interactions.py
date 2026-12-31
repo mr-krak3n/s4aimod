@@ -28,9 +28,9 @@ def _copy(manager):
         target = manager.get(target_id)
         donor = manager.get(donor_id)
         if target is None or donor is None:
-            logger.error('No existe la interacción {} o su donante {}', target_id, donor_id)
+            logger.error('Interaction {} or its donor {} does not exist', target_id, donor_id)
         elif not donor._auto_constraints:
-            logger.error('La interacción {} no tiene postura que copiar', donor_id)
+            logger.error('Interaction {} has no posture to copy', donor_id)
         else:
             target._auto_constraints = dict(donor._auto_constraints)
             target._auto_constraint_is_canonical = donor._auto_constraint_is_canonical
@@ -45,7 +45,7 @@ def _inject():
         try:
             _copy(self)
         except Exception:
-            logger.exception('Falló la inyección')
+            logger.exception('Injection failed')
         return result
 
     InteractionInstanceManager._use_animation_constraint_cache = wrapper

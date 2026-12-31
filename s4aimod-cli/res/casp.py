@@ -51,7 +51,7 @@ def names_to_flags(names, table, what):
             try:
                 v |= int(n, 0)
             except ValueError:
-                raise S4Error("BAD_VALUE", f"{what} desconocido: {n}", valid=list(table)) from None
+                raise S4Error("BAD_VALUE", f"unknown {what}: {n}", valid=list(table)) from None
     return v
 
 
@@ -79,10 +79,10 @@ class Casp:
 
         v = g("version", "I")
         if not 27 <= v <= MAX_VERSION:
-            raise S4Error("UNSUPPORTED", f"CASP versión {v}", supported=f"27-{MAX_VERSION}")
+            raise S4Error("UNSUPPORTED", f"CASP version {v}", supported=f"27-{MAX_VERSION}")
         tgi = g("tgi_offset", "I") + 8
         if g("preset_count", "I"):
-            raise S4Error("UNSUPPORTED", "CASP con presets incrustados")
+            raise S4Error("UNSUPPORTED", "CASP with embedded presets")
         s = r.pos
         n = shift = 0
         while True:
@@ -143,7 +143,7 @@ class Casp:
         if v >= 49: g("color_shift_mask_key", "B")
         if v >= 52: g("sheen_map_key", "B")
         if r.pos != tgi:
-            raise S4Error("BAD_FORMAT", "CASP: la lectura no termina en la lista de TGI", at=r.pos, tgi=tgi)
+            raise S4Error("BAD_FORMAT", "CASP: reading does not end at the TGI list", at=r.pos, tgi=tgi)
         self.keys = []
         for _ in range(r.u8()):
             inst, gr, ty = r.unpack("QII")
@@ -201,21 +201,21 @@ class Casp:
             blob = struct.pack("<I", len(value)) + b"".join(struct.pack(fmt, *t) for t in value)
         elif name == "swatches":
             if len(value) > 255:
-                raise S4Error("BAD_VALUE", "máximo 255 colores")
+                raise S4Error("BAD_VALUE", "maximum 255 colors")
             blob = bytes([len(value)]) + struct.pack(f"<{len(value)}I", *value)
         elif name in self.at:
             try:
                 blob = struct.pack("<" + self.at[name][2], *(value if isinstance(value, list) else [value]))
             except struct.error as e:
-                raise S4Error("BAD_VALUE", f"CASP {name}: valor no válido {value!r} ({e})") from None
+                raise S4Error("BAD_VALUE", f"CASP {name}: invalid value {value!r} ({e})") from None
         else:
-            raise S4Error("ITEM_NOT_FOUND", f"este CASP (v{self.f['version']}) no tiene el campo {name}")
+            raise S4Error("ITEM_NOT_FOUND", f"this CASP (v{self.f['version']}) has no field {name}")
         self._splice(*self.at[name][:2], blob)
 
     def set_key(self, index, key):
         """Changes an entry of the TGI list."""
         if not 0 <= index < len(self.keys):
-            raise S4Error("ITEM_NOT_FOUND", f"no hay clave {index}", count=len(self.keys))
+            raise S4Error("ITEM_NOT_FOUND", f"there is no key {index}", count=len(self.keys))
         o = self.f["tgi_offset"] + 9 + 16 * index
         self.__init__(self.data[:o] + struct.pack("<QII", key.instance, key.group, key.type) + self.data[o + 16:])
 
@@ -231,7 +231,7 @@ def parse_field(name, text):
         if text.lower() in low:
             return low.index(text.lower())
     if name == "age_gender":
-        return names_to_flags(split(), AGE_GENDER, "edad/género")
+        return names_to_flags(split(), AGE_GENDER, "age/gender")
     if name == "part_flags":
         return names_to_flags(split(), _PF, "marca")
     try:
@@ -250,8 +250,8 @@ def parse_field(name, text):
         if name in EDITABLE:
             return int(text, 0)
     except ValueError:
-        raise S4Error("BAD_VALUE", f"valor no válido para {name}: {text}") from None
-    raise S4Error("BAD_VALUE", f"campo no editable: {name}", valid=EDITABLE)
+        raise S4Error("BAD_VALUE", f"invalid value for {name}: {text}") from None
+    raise S4Error("BAD_VALUE", f"field cannot be edited: {name}", valid=EDITABLE)
 
 
 EDITABLE = ["name", "price", "title_key", "description_key", "body_type", "body_sub_type", "age_gender",

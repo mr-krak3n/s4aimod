@@ -31,13 +31,13 @@ def save_path(value, ctx):
             path = os.path.join(folder, name)
             if os.path.isfile(path):
                 return os.path.abspath(path)
-    raise S4Error("FILE_NOT_FOUND", f"no existe la partida: {value}", path=value)
+    raise S4Error("FILE_NOT_FOUND", f"the save does not exist: {value}", path=value)
 
 
 def load_schema(ctx):
     path = os.path.join(ctx.need("game_folder"), "Game", "Bin", "Python", "generated.zip")
     if not os.path.isfile(path):
-        raise S4Error("TOOL_MISSING", "falta generated.zip, con los esquemas de la partida: revisa game_folder",
+        raise S4Error("TOOL_MISSING", "generated.zip, with the save schemas, is missing: check game_folder",
                       config_key="game_folder", value=path, config=ctx.config_path)
     return Schema.from_zip(path)
 
@@ -50,7 +50,7 @@ def open_save(args, ctx):
 def list_(args, ctx):
     folder = os.path.abspath(args.folder or saves_folder(ctx))
     if not os.path.isdir(folder):
-        raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta de partidas: {folder}", path=folder)
+        raise S4Error("FILE_NOT_FOUND", f"the saves folder does not exist: {folder}", path=folder)
     found = []
     for name in os.listdir(folder):
         path = os.path.join(folder, name)
@@ -81,7 +81,7 @@ def _of_household(row, wanted):
         return True
     home = row.get("household")
     if wanted.lower().startswith(("0x", "d:")):
-        ident = f"0x{parse_int(wanted, 64, 'hogar'):016X}"
+        ident = f"0x{parse_int(wanted, 64, 'household'):016X}"
         return bool(home) and home["id"] == ident
     return bool(home) and _has_text(home["name"], wanted)
 
@@ -117,7 +117,7 @@ def _zone_id(rows, text):
     prefixed = wanted.startswith(("0x", "d:"))
     hits = [] if prefixed else [r for r in rows if (r["name"] or "").casefold() == wanted]
     if len(hits) > 1:
-        raise S4Error("AMBIGUOUS", f"varios solares se llaman: {text}",
+        raise S4Error("AMBIGUOUS", f"several lots are named: {text}",
                       candidates=[{"id": r["id"], "name": r["name"]} for r in hits[:50]])
     if hits:
         return int(hits[0]["id"], 16)
@@ -126,7 +126,7 @@ def _zone_id(rows, text):
     except S4Error:
         if prefixed:
             raise
-        raise S4Error("ITEM_NOT_FOUND", f"no hay ningún solar llamado: {text}", zone=text) from None
+        raise S4Error("ITEM_NOT_FOUND", f"no lot is named: {text}", zone=text) from None
 
 
 def objects(args, ctx):
@@ -175,7 +175,7 @@ def _redact(value, secrets):
 def _lookup(message, path, depth):
     """Goes down through fields and indices and returns the final value in the to_dict format."""
     def missing():
-        return S4Error("ITEM_NOT_FOUND", f"no existe la ruta: {path}", path=path)
+        return S4Error("ITEM_NOT_FOUND", f"the path does not exist: {path}", path=path)
 
     cur, owner, field, index = message, None, None, None
     for part in path.split(".") if path is not None else ():
@@ -205,7 +205,7 @@ def _lookup(message, path, depth):
 
 def get(args, ctx):
     if args.depth < 0:
-        raise S4Error("BAD_VALUE", "--depth no puede ser negativo")
+        raise S4Error("BAD_VALUE", "--depth cannot be negative")
     kind = next(k for k in KINDS if getattr(args, k) is not None)
     ident = parse_int(getattr(args, kind), 64, "ID")
     with open_save(args, ctx) as s:
@@ -220,44 +220,44 @@ def get(args, ctx):
 
 def add_names_flags(p):
     p.add_argument("--names", action="store_true",
-                   help="junto a cada ID del juego, su nombre (necesita el índice)")
-    p.add_argument("--db", help="fichero del índice")
+                   help="next to each game ID, its name (needs the index)")
+    p.add_argument("--db", help="index file")
 
 
 def register(sub):
-    g = group(sub, "save", "partidas guardadas (solo lectura)")
+    g = group(sub, "save", "saved games (read-only)")
 
     def cmd(name, func, help, save=True):
         p = command(g, name, func, help)
         if save:
-            p.add_argument("save", metavar="SAVE", help="ruta o nombre de la partida (con o sin .save)")
+            p.add_argument("save", metavar="SAVE", help="path or name of the save (with or without .save)")
         return p
 
-    p = cmd("list", list_, "partidas de la carpeta, las más recientes primero", save=False)
-    p.add_argument("--folder", help="carpeta de partidas (por defecto `saves` junto a mods_folder)")
+    p = cmd("list", list_, "saves in the folder, most recent first", save=False)
+    p.add_argument("--folder", help="saves folder (default: `saves` next to mods_folder)")
     add_page(p)
-    cmd("info", info, "resumen de una partida")
-    p = cmd("sims", sims, "sims de la partida")
-    p.add_argument("--name", help="texto contenido en el nombre")
-    p.add_argument("--household", help="hogar: ID (0x… o d:…) o texto de su nombre")
+    cmd("info", info, "summary of a save")
+    p = cmd("sims", sims, "sims of the save")
+    p.add_argument("--name", help="text contained in the name")
+    p.add_argument("--household", help="household: ID (0x… or d:…) or text of its name")
     add_page(p)
-    p = cmd("households", households, "hogares de la partida")
-    p.add_argument("--name", help="texto contenido en el nombre")
-    p.add_argument("--player", action="store_true", help="solo los jugados")
+    p = cmd("households", households, "households of the save")
+    p.add_argument("--name", help="text contained in the name")
+    p.add_argument("--player", action="store_true", help="played ones only")
     add_page(p)
-    p = cmd("zones", zones, "solares de la partida")
-    p.add_argument("--name", help="texto contenido en el nombre")
-    p.add_argument("--household", help="hogar propietario: ID (0x… o d:…) o texto de su nombre")
+    p = cmd("zones", zones, "lots of the save")
+    p.add_argument("--name", help="text contained in the name")
+    p.add_argument("--household", help="owner household: ID (0x… or d:…) or text of its name")
     add_page(p)
-    add_page(cmd("neighborhoods", neighborhoods, "barrios de la partida"))
-    p = cmd("objects", objects, "objetos de un solar")
-    p.add_argument("zone", metavar="ZONE", help="ID o nombre exacto del solar")
+    add_page(cmd("neighborhoods", neighborhoods, "neighborhoods of the save"))
+    p = cmd("objects", objects, "objects of a lot")
+    p.add_argument("zone", metavar="ZONE", help="ID or exact name of the lot")
     add_names_flags(p)
     add_page(p)
-    p = cmd("get", get, "mensaje en crudo de un sim, hogar, solar o barrio")
+    p = cmd("get", get, "raw message of a sim, household, lot or neighborhood")
     add_names_flags(p)
     which = p.add_mutually_exclusive_group(required=True)
     for k in KINDS:
-        which.add_argument(f"--{k}", metavar="ID", help="ID (hex o d:decimal)")
-    p.add_argument("--path", help="campos e índices separados por puntos, p. ej. sims.ids.0")
-    p.add_argument("--depth", type=int, default=1, help="niveles de submensaje que se expanden (por defecto 1)")
+        which.add_argument(f"--{k}", metavar="ID", help="ID (hex or d:decimal)")
+    p.add_argument("--path", help="fields and indexes separated by dots, e.g. sims.ids.0")
+    p.add_argument("--depth", type=int, default=1, help="submessage levels to expand (default 1)")

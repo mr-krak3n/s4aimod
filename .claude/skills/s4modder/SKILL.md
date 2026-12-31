@@ -33,7 +33,7 @@ Read only the one the task needs; they are next to this file.
 ## CLI contract
 
 - Every command writes **a single JSON**: `ok`, `data`, `warnings`, and `error` (`code`, `message`, `details`) if it fails. Check `ok` and **always read `warnings`**: that is where assumptions, ignored files and validation problems show up.
-- Exception: `index search`, `tuning show`, `tuning explain`, `script find` and `script show` write **compact text**, with warnings as `# aviso: …`; `--json` gives the usual JSON. Their errors are still JSON.
+- Exception: `index search`, `tuning show`, `tuning explain`, `script find` and `script show` write **compact text**, with warnings as `# warning: …`; `--json` gives the usual JSON. Their errors are still JSON.
 - Do not guess options: `s4aimod-cli capabilities`, `s4aimod-cli schema <command>` or `<group> --help`.
 - Writes: depending on the command, `--out PATH` or `--in-place` (leaves a `.bak`). `--dry-run` shows the changes without writing. `EXISTS` means the destination already exists: `--force` overwrites it (check first that it is yours).
 - Resource selector: `TYPE:GROUP:INSTANCE` (type by name or id, e.g. `interaction:0:…`) or just the instance. **The instance is read as hexadecimal**; a decimal number (like those in tuning XML) is written `d:12345`. On `AMBIGUOUS`, choose from `error.details.candidates`.

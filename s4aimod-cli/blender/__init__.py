@@ -34,9 +34,9 @@ def _run(exe, work, mode, source, target, timeout, script=SCRIPT):
         p = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise S4Error("TOOL_FAILED", "Blender superó el tiempo máximo", timeout=timeout) from None
+        raise S4Error("TOOL_FAILED", "Blender exceeded the maximum time", timeout=timeout) from None
     except OSError as e:
-        raise S4Error("TOOL_MISSING", f"no se puede ejecutar Blender: {e}", path=os.fspath(exe)) from None
+        raise S4Error("TOOL_MISSING", f"cannot run Blender: {e}", path=os.fspath(exe)) from None
     answer = None
     if not p.returncode:
         try:
@@ -45,7 +45,7 @@ def _run(exe, work, mode, source, target, timeout, script=SCRIPT):
         except (OSError, ValueError):
             pass
     if answer is None:
-        raise S4Error("TOOL_FAILED", "Blender falló", exit_code=p.returncode,
+        raise S4Error("TOOL_FAILED", "Blender failed", exit_code=p.returncode,
                       output=p.stdout.decode("utf-8", "replace").strip()[-1500:])
     if "error" in answer:
         raise S4Error("BAD_VALUE", answer["error"])
@@ -65,7 +65,7 @@ def _publish(source, path):
     except OSError as e:
         if partial and os.path.exists(partial):
             os.remove(partial)
-        raise S4Error("IO", f"no se puede escribir {path}: {e}", path=path) from None
+        raise S4Error("IO", f"cannot write {path}: {e}", path=path) from None
 
 
 def export(exe, doc, path, timeout=TIMEOUT):
@@ -78,7 +78,7 @@ def export(exe, doc, path, timeout=TIMEOUT):
             json.dump(doc, f)
         _run(exe, work, "export", source, blend, timeout)
         if not os.path.isfile(blend):
-            raise S4Error("TOOL_FAILED", "Blender no creó el .blend")
+            raise S4Error("TOOL_FAILED", "Blender did not create the .blend")
         _publish(blend, path)
 
 
@@ -86,11 +86,11 @@ def import_(exe, path, timeout=TIMEOUT):
     """(neutral mesh, warnings) of a .blend created with `export`. Does not modify the file."""
     path = os.path.abspath(os.fspath(path))
     if not os.path.isfile(path):
-        raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {path}", path=path)
+        raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {path}", path=path)
     with tempfile.TemporaryDirectory(prefix="s4aimod_blender_") as work:
         answer = _run(exe, work, "import", path, None, timeout)
     if "doc" not in answer:
-        raise S4Error("TOOL_FAILED", "Blender no devolvió la malla")
+        raise S4Error("TOOL_FAILED", "Blender did not return the mesh")
     return meshdoc.validate(answer["doc"]), answer.get("warnings", [])
 
 
@@ -106,5 +106,5 @@ def fbx(exe, figure, images, path, timeout=TIMEOUT):
                 f.write(data)
         _run(exe, work, "fbx", source, target, timeout, FIGURE_SCRIPT)
         if not os.path.isfile(target):
-            raise S4Error("TOOL_FAILED", "Blender no creó el FBX")
+            raise S4Error("TOOL_FAILED", "Blender did not create the FBX")
         _publish(target, path)

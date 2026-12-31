@@ -19,10 +19,10 @@ def info(args, ctx):
 
 def export(args, ctx):
     if not args.out:
-        raise S4Error("USAGE", "indica --out FICHERO.png|.dds")
+        raise S4Error("USAGE", "give --out FILE.png|.dds")
     ext = args.out.lower().rsplit(".", 1)[-1]
     if ext not in ("png", "dds"):
-        raise S4Error("BAD_VALUE", "--out debe terminar en .png o .dds")
+        raise S4Error("BAD_VALUE", "--out must end in .png or .dds")
     path = target(args, ctx, args.package)
     with Package.open(args.package) as p:
         e = resolve(p, args.selector, ("image",))
@@ -42,20 +42,20 @@ def import_(args, ctx):
 
 
 def register(sub):
-    g = group(sub, "image", "imágenes")
+    g = group(sub, "image", "images")
 
     def cmd(name, func, help):
         p = command(g, name, func, help)
         p.add_argument("package")
-        p.add_argument("selector", help="T:G:I o instancia")
+        p.add_argument("selector", help="T:G:I or instance")
         return p
 
-    cmd("info", info, "formato y tamaño")
-    add_write(cmd("export", export, "a PNG o DDS (--out)"), in_place=False)
-    p = command(g, "import", import_, "PNG/DDS -> recurso")
+    cmd("info", info, "format and size")
+    add_write(cmd("export", export, "to PNG or DDS (--out)"), in_place=False)
+    p = command(g, "import", import_, "PNG/DDS -> resource")
     p.add_argument("file")
     p.add_argument("--key", required=True, help="T:G:I (dst_image, rle2_image, …)")
     p.add_argument("--format", choices=["DXT1", "DXT5"], default="DXT5")
     p.add_argument("--no-mips", action="store_true")
-    p.add_argument("--package", help="paquete de entrada (sin él se crea)")
+    p.add_argument("--package", help="input package (created if omitted)")
     add_write(p)

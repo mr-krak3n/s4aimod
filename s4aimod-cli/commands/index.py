@@ -26,13 +26,13 @@ def db_path(args, ctx):
 def open_index(args, ctx):
     path = db_path(args, ctx)
     if not os.path.isfile(path):
-        raise S4Error("FILE_NOT_FOUND", f"no hay índice en {path}; ejecuta `s4aimod-cli index build`", path=path)
+        raise S4Error("FILE_NOT_FOUND", f"there is no index at {path}; run `s4aimod-cli index build`", path=path)
     return Index(path)
 
 
 def _limits(args):
     if args.limit < 0 or args.offset < 0:
-        raise S4Error("BAD_VALUE", "--limit y --offset no pueden ser negativos")
+        raise S4Error("BAD_VALUE", "--limit and --offset cannot be negative")
     return {"limit": args.limit or ALL, "offset": args.offset}
 
 
@@ -46,7 +46,7 @@ def _progress_bar():
     try:
         from tqdm import tqdm
     except ImportError:
-        raise S4Error("TOOL_MISSING", f'--display necesita tqdm: "{sys.executable}" -m pip install tqdm') from None
+        raise S4Error("TOOL_MISSING", f'--display needs tqdm: "{sys.executable}" -m pip install tqdm') from None
     # stderr: stdout stays only for the JSON
     return functools.partial(tqdm, file=sys.stderr, desc="Indexando", unit="B", unit_scale=True,
                              unit_divisor=1024, dynamic_ncols=True)
@@ -57,13 +57,13 @@ def build(args, ctx):
     for item in args.folder or []:
         label, sep, folder = item.partition("=")
         if not sep or not label or not folder:
-            raise S4Error("BAD_VALUE", f"--folder espera etiqueta=carpeta: {item}")
+            raise S4Error("BAD_VALUE", f"--folder expects label=folder: {item}")
         folders[label] = os.path.abspath(folder)
     if not folders:
         folders = {label: ctx.config[key] for label, key in (("game", "game_folder"), ("mods", "mods_folder"))
                    if ctx.config.get(key)}
     if not folders:
-        raise S4Error("USAGE", "indica --folder etiqueta=carpeta o configura game_folder/mods_folder")
+        raise S4Error("USAGE", "give --folder label=folder or configure game_folder/mods_folder")
     progress = _progress_bar() if args.display else None
     path = db_path(args, ctx)
     ctx.guard_write(path)
@@ -82,7 +82,7 @@ def search(args, ctx):
     if args.instance is not None:
         kw["instance"] = parse_int(args.instance, 64, "instancia")
     if args.query and args.name is not None:
-        raise S4Error("USAGE", "usa --name o nombres sueltos, no los dos")
+        raise S4Error("USAGE", "use --name or bare names, not both")
     kw.update(text=args.text, source=args.source, unique=not args.full)
     with open_index(args, ctx) as ix:
         if not args.query:
@@ -103,7 +103,7 @@ def short_key(key):
 def _line(i):
     if "text" in i:
         text = i["text"].replace("\n", "\\n")
-        text = text if len(text) <= 200 else text[:200] + "… (entero con --full)"
+        text = text if len(text) <= 200 else text[:200] + "… (whole with --full)"
         return f"{i['string_key']} {i['locale']} {text}"
     # the decimal id is what is written in the tuning XML
     parts = [short_key(i["key"]), i.get("s"), i["name"], i.get("class"), None if i["source"] == "game" else f"[{i['source']}]"]
@@ -118,7 +118,7 @@ def _search_text(d, args):
         out.append(f"# {r['query']}: {r['total']}" if "query" in r else f"# {r['total']}")
         out += map(_line, r["items"])
         if r["next_offset"] is not None:
-            out.append(f"… siguen más: --offset {r['next_offset']}")
+            out.append(f"… there are more: --offset {r['next_offset']}")
     return "\n".join(out)
 
 
@@ -132,33 +132,33 @@ def where(args, ctx):
     with open_index(args, ctx) as ix:
         items = ix.where(key)
     if not items:
-        raise S4Error("RESOURCE_NOT_FOUND", f"{key} no está en el índice", key=str(key))
+        raise S4Error("RESOURCE_NOT_FOUND", f"{key} is not in the index", key=str(key))
     return {"key": str(key), "items": items}
 
 
 def register(sub):
-    g = group(sub, "index", "índice de paquetes del juego y de mods")
+    g = group(sub, "index", "index of game and mod packages")
 
     def cmd(name, func, help):
         p = command(g, name, func, help)
-        p.add_argument("--db", help="fichero del índice (config index_path)")
+        p.add_argument("--db", help="index file (config index_path)")
         return p
 
-    p = cmd("build", build, "indexa carpetas (incremental)")
-    p.add_argument("--folder", action="append", help="etiqueta=carpeta (por defecto game y mods de la config)")
-    p.add_argument("--force", action="store_true", help="reindexa todo")
-    p.add_argument("--display", action="store_true", help="muestra una barra de progreso en stderr (necesita tqdm)")
-    p = cmd("search", search, "busca recursos (una línea por recurso, sin repetir)")
-    p.add_argument("query", nargs="*", help="nombres que buscar, cada uno como nombre o tipo:nombre")
-    p.add_argument("--full", action="store_true", help="JSON con todos los campos y cada paquete donde está")
+    p = cmd("build", build, "index folders (incremental)")
+    p.add_argument("--folder", action="append", help="label=folder (default: game and mods from the config)")
+    p.add_argument("--force", action="store_true", help="reindex everything")
+    p.add_argument("--display", action="store_true", help="show a progress bar on stderr (needs tqdm)")
+    p = cmd("search", search, "search resources (one line per resource, without repeats)")
+    p.add_argument("query", nargs="*", help="names to search for, each as name or type:name")
+    p.add_argument("--full", action="store_true", help="JSON with all the fields and every package it is in")
     add_text(p, _search_text)
     p.add_argument("--name")
     p.add_argument("--type")
-    p.add_argument("--instance", help="hex o d:decimal")
-    p.add_argument("--text", help="texto de las tablas STBL")
+    p.add_argument("--instance", help="hex or d:decimal")
+    p.add_argument("--text", help="text of the STBL tables")
     p.add_argument("--source")
     add_page(p)
-    p = cmd("conflicts", conflicts, "claves presentes en varios paquetes")
+    p = cmd("conflicts", conflicts, "keys present in several packages")
     p.add_argument("--source")
     add_page(p)
-    cmd("where", where, "en qué paquetes está una clave").add_argument("key")
+    cmd("where", where, "which packages a key is in").add_argument("key")

@@ -89,15 +89,15 @@ class _Marshal:
     def size(self):
         n = self.r.i32()
         if n < 0 or n > len(self.r.data) - self.r.pos:
-            raise self.bad("tamaño imposible")
+            raise self.bad("impossible size")
         return n
 
     def obj(self, depth=0):
         if depth > MAX_DEPTH:
-            raise self.bad("demasiado anidamiento")
+            raise self.bad("nesting too deep")
         self.count += 1
         if self.count > MAX_OBJECTS:
-            raise self.bad("demasiados objetos")
+            raise self.bad("too many objects")
         r = self.r
         b = r.u8()
         t, idx = chr(b & 0x7F), None
@@ -110,7 +110,7 @@ class _Marshal:
         elif t == "r":
             i = r.u32()
             if i >= len(self.refs) or self.refs[i] is _PENDING:
-                raise self.bad("referencia inválida")
+                raise self.bad("invalid reference")
             v = self.refs[i]
         elif t == "i":
             v = r.i32()
@@ -119,7 +119,7 @@ class _Marshal:
         elif t == "l":
             n = r.i32()
             if abs(n) > 4096:
-                raise self.bad("entero demasiado grande")
+                raise self.bad("integer too large")
             v = 0
             for k in range(abs(n)):
                 v |= r.u16() << (15 * k)
@@ -152,7 +152,7 @@ class _Marshal:
         elif t == "c":
             v = self.code(d)
         else:
-            raise self.bad(f"tipo marshal desconocido 0x{b:02X}")
+            raise self.bad(f"unknown marshal type 0x{b:02X}")
         if idx is not None:
             self.refs[idx] = v
         return v
@@ -160,7 +160,7 @@ class _Marshal:
     def item(self, depth):
         v = self.obj(depth)
         if v is _NULL:
-            raise self.bad("objeto nulo inesperado")
+            raise self.bad("unexpected null object")
         return v
 
     def code(self, d):
@@ -174,28 +174,28 @@ class _Marshal:
         if not (isinstance(c.code, bytes) and len(c.code) % 2 == 0 and isinstance(c.lnotab, bytes)
                 and isinstance(c.consts, tuple) and isinstance(c.filename, str) and isinstance(c.name, str)
                 and all(isinstance(t, tuple) and all(isinstance(s, str) for s in t) for t in strs)):
-            raise self.bad("objeto código mal formado")
+            raise self.bad("malformed code object")
         return c
 
 
 def load_pyc(data, what="pyc"):
     """Returns the code object of a 3.7 .pyc."""
     if len(data) < HEADER:
-        raise S4Error("BAD_FORMAT", f"{what}: datos truncados", size=len(data))
+        raise S4Error("BAD_FORMAT", f"{what}: truncated data", size=len(data))
     if data[:4] != MAGIC:
         if data[2:4] == b"\r\n":
-            raise S4Error("UNSUPPORTED", f"{what}: pyc de otra versión de Python",
+            raise S4Error("UNSUPPORTED", f"{what}: pyc of another Python version",
                           magic=struct.unpack("<H", data[:2])[0], expected=3394)
-        raise S4Error("BAD_FORMAT", f"{what}: no es un pyc")
+        raise S4Error("BAD_FORMAT", f"{what}: not a pyc")
     m = _Marshal(data[HEADER:], what)
     try:
         c = m.obj()
     except S4Error:
         raise
     except (TypeError, ValueError, OverflowError, RecursionError, MemoryError, struct.error) as e:
-        raise m.bad(f"marshal no válido ({type(e).__name__})") from None
+        raise m.bad(f"invalid marshal ({type(e).__name__})") from None
     if not isinstance(c, Code):
-        raise m.bad("el pyc no contiene código")
+        raise m.bad("the pyc contains no code")
     return c
 
 
@@ -240,7 +240,7 @@ def _instructions(c, what):
             elif 111 <= op <= 115 or op == 119:
                 val = arg
         except IndexError:
-            raise S4Error("BAD_FORMAT", f"{what}: argumento fuera de rango", offset=off, opcode=op) from None
+            raise S4Error("BAD_FORMAT", f"{what}: argument out of range", offset=off, opcode=op) from None
         yield off, line, op, arg, val
 
 
@@ -262,7 +262,7 @@ def _show(v, budget=MAX_REPR):
         o, e = ("(", ")") if isinstance(v, tuple) else ("[", "]") if isinstance(v, list) else ("{", "}")
         return o + ", ".join(out) + e
     if isinstance(v, int) and v.bit_length() > 2000:
-        return "<entero enorme>"
+        return "<huge integer>"
     return repr(v)
 
 
@@ -489,7 +489,7 @@ def _parse_source(data, what):
     try:
         return definition_lines(data, ast.parse(data))
     except (SyntaxError, ValueError, RecursionError, MemoryError) as e:
-        raise S4Error("BAD_FORMAT", f"{what}: fuente no analizable", error=str(e)[:MAX_REPR]) from None
+        raise S4Error("BAD_FORMAT", f"{what}: source cannot be parsed", error=str(e)[:MAX_REPR]) from None
 
 
 def _dotted(node):
@@ -539,18 +539,18 @@ class _Archive:
     def __init__(self, path):
         self.path = os.fspath(path)
         if not os.path.isfile(self.path):
-            raise S4Error("FILE_NOT_FOUND", f"no existe: {self.path}", path=self.path)
+            raise S4Error("FILE_NOT_FOUND", f"does not exist: {self.path}", path=self.path)
         if os.path.getsize(self.path) > MAX_ARCHIVE:
-            raise S4Error("UNSUPPORTED", "archivo demasiado grande", path=self.path, max=MAX_ARCHIVE)
+            raise S4Error("UNSUPPORTED", "file too large", path=self.path, max=MAX_ARCHIVE)
         try:
             self.zip = zipfile.ZipFile(self.path)
         except (zipfile.BadZipFile, ValueError, NotImplementedError, struct.error) as e:
-            raise S4Error("BAD_FORMAT", "no es un zip válido", path=self.path, error=str(e)) from None
+            raise S4Error("BAD_FORMAT", "not a valid zip", path=self.path, error=str(e)) from None
         except OSError as e:
             raise S4Error("IO", str(e), path=self.path) from None
         self.members = [i for i in self.zip.infolist() if not i.is_dir()]
         if len(self.members) > MAX_MEMBERS:
-            raise S4Error("BAD_FORMAT", "demasiados miembros en el zip", count=len(self.members))
+            raise S4Error("BAD_FORMAT", "too many members in the zip", count=len(self.members))
         self.total = 0
         # module name -> {"pyc": info, "py": info}
         self.modules, self.other = {}, []
@@ -573,16 +573,16 @@ class _Archive:
 
     def read(self, info):
         if info.file_size > MAX_MEMBER:
-            raise S4Error("BAD_FORMAT", "miembro demasiado grande", member=info.filename, max=MAX_MEMBER)
+            raise S4Error("BAD_FORMAT", "member too large", member=info.filename, max=MAX_MEMBER)
         try:
             with self.zip.open(info) as f:
                 data = f.read(MAX_MEMBER + 1)
         except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError,
                 ValueError, OSError, struct.error) as e:
-            raise S4Error("BAD_FORMAT", "miembro dañado", member=info.filename, error=str(e)) from None
+            raise S4Error("BAD_FORMAT", "damaged member", member=info.filename, error=str(e)) from None
         self.total += len(data)
         if len(data) > MAX_MEMBER or self.total > MAX_TOTAL:
-            raise S4Error("BAD_FORMAT", "el contenido descomprimido excede el límite", member=info.filename)
+            raise S4Error("BAD_FORMAT", "the decompressed content exceeds the limit", member=info.filename)
         return data
 
     def find(self, module):
@@ -593,7 +593,7 @@ class _Archive:
         for n in (name, name + ".__init__"):
             if n in self.modules:
                 return n
-        raise S4Error("ITEM_NOT_FOUND", f"módulo no encontrado: {module}", available=sorted(self.modules)[:200])
+        raise S4Error("ITEM_NOT_FOUND", f"module not found: {module}", available=sorted(self.modules)[:200])
 
 
 def inspect(path):
@@ -630,7 +630,7 @@ def strings(path, module=None):
                         for _, v in map(constant, ast.walk(_parse_source(data, info.filename)))
                         if isinstance(v, str)]
             if len(out) > MAX_OBJECTS:
-                raise S4Error("BAD_FORMAT", "demasiadas cadenas")
+                raise S4Error("BAD_FORMAT", "too many strings")
         return out
 
 
@@ -639,14 +639,14 @@ def disasm(path, module, function=None):
     with _Archive(path) as a:
         name = a.find(module)
         if "pyc" not in a.modules[name]:
-            raise S4Error("UNSUPPORTED", f"el módulo {name} no tiene bytecode, solo fuente")
+            raise S4Error("UNSUPPORTED", f"module {name} has no bytecode, only source")
         info = a.modules[name]["pyc"]
         found = _walk(load_pyc(a.read(info), info.filename), info.filename)[0]
     if function:
         sel = [f for f in found if f[0] == function]
         sel = sel or [f for f in found if f[0].replace(".<locals>", "") == function]
         if not sel:
-            raise S4Error("ITEM_NOT_FOUND", f"función no encontrada: {function}",
+            raise S4Error("ITEM_NOT_FOUND", f"function not found: {function}",
                           available=[q for q, _, _ in found][:200])
         found = sel
     out = []
@@ -656,7 +656,7 @@ def disasm(path, module, function=None):
             out.append({"function": qual, "offset": off, "line": line, "opname": OPNAMES.get(op, f"<{op}>"),
                         "arg": arg, "argval": shown})
         if len(out) > MAX_OBJECTS:
-            raise S4Error("BAD_FORMAT", "demasiadas instrucciones")
+            raise S4Error("BAD_FORMAT", "too many instructions")
     return out
 
 
@@ -697,7 +697,7 @@ except BaseException as e:
     say(fatal='%s: %s' % (type(e).__name__, e))
     sys.exit(3)
 
-# Una función que no se puede descompilar no estropea el módulo: queda su firma con una marca.
+# A function that cannot be decompiled does not spoil the module: its signature stays with a mark.
 failed = []
 display = unpyc3.DefStatement.display_undecorated
 def tolerant(self, indent):
@@ -719,7 +719,7 @@ def tolerant(self, indent):
         (indent + 1).write('{}', job['mark'])
         failed.append(code.co_name)
 unpyc3.DefStatement.display_undecorated = tolerant
-# `x: int` a nivel de clase o módulo: unpyc3 no la conoce y no tiene efecto por sí misma
+# `x: int` at class or module level: unpyc3 does not know it and it has no effect by itself
 if not hasattr(unpyc3.SuiteDecompiler, 'SETUP_ANNOTATIONS'):
     unpyc3.SuiteDecompiler.SETUP_ANNOTATIONS = lambda self, addr: None
 
@@ -739,12 +739,12 @@ for i, pyc, target in job['files']:
 
 
 # Body left in the functions that `unpyc3` cannot decompile.
-UNDECOMPILED = "raise NotImplementedError('s4aimod-cli: función no descompilada, usa script disasm')"
+UNDECOMPILED = "raise NotImplementedError('s4aimod-cli: function not decompiled, use script disasm')"
 
 
 def _require(path, what):
     if not path or not os.path.isfile(path):
-        raise S4Error("TOOL_MISSING", f"no se encuentra {what}: {path}", path=str(path))
+        raise S4Error("TOOL_MISSING", f"{what} not found: {path}", path=str(path))
     return os.path.abspath(path)
 
 
@@ -765,9 +765,9 @@ def _run37(python37, helper, job, stdlib, work, timeout):
         p = subprocess.run([python37, "-S", "-B", "-X", "utf8", script, jobfile], env=env, cwd=work,
                            capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return None, "tiempo de espera agotado"
+        return None, "timed out"
     except OSError as e:
-        raise S4Error("TOOL_FAILED", f"no se pudo ejecutar Python 3.7: {e}", path=python37) from None
+        raise S4Error("TOOL_FAILED", f"could not run Python 3.7: {e}", path=python37) from None
     return p.returncode, p.stderr.decode("utf-8", "replace")[-2000:]
 
 
@@ -781,7 +781,7 @@ def _write_atomic(path, write):
             write(f)
         os.replace(tmp, path)
     except OSError as e:
-        raise S4Error("IO", f"no se pudo escribir {path}: {e}", path=str(path)) from None
+        raise S4Error("IO", f"could not write {path}: {e}", path=str(path)) from None
     finally:
         if tmp and os.path.exists(tmp):
             os.remove(tmp)
@@ -791,7 +791,7 @@ def compile_dir(src, out, python37, stdlib=None, include_sources=False):
     """Compiles the sources of `src` (optimize=2) and packs them uncompressed into `out`."""
     src, out = os.path.abspath(src), os.path.abspath(out)
     if not os.path.isdir(src):
-        raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta: {src}", path=src)
+        raise S4Error("FILE_NOT_FOUND", f"the folder does not exist: {src}", path=src)
     python37 = _require(python37, "Python 3.7")
     sources, skipped = [], []
     for root, dirs, files in os.walk(src):
@@ -804,7 +804,7 @@ def compile_dir(src, out, python37, stdlib=None, include_sources=False):
             elif os.path.normcase(full) != os.path.normcase(out):
                 skipped.append(rel)
     if not sources:
-        raise S4Error("ITEM_NOT_FOUND", "no hay ficheros .py que compilar", path=src)
+        raise S4Error("ITEM_NOT_FOUND", "there are no .py files to compile", path=src)
     sources.sort()
     # zipimport compares this date with that of the source inside the zip
     mtime = struct.pack("<I", int(time.mktime(ZIP_DATE + (0, 0, -1))) & 0xFFFFFFFF)
@@ -818,20 +818,20 @@ def compile_dir(src, out, python37, stdlib=None, include_sources=False):
             with open(result, encoding="utf-8") as f:
                 res = json.load(f)
         except (OSError, ValueError):
-            raise S4Error("TOOL_FAILED", "Python 3.7 no pudo compilar", exit_code=code, stderr=err) from None
+            raise S4Error("TOOL_FAILED", "Python 3.7 could not compile", exit_code=code, stderr=err) from None
         if bytes(res["magic"]) != MAGIC:
-            raise S4Error("TOOL_FAILED", "el intérprete no es Python 3.7 (magic distinto de 3394)",
+            raise S4Error("TOOL_FAILED", "the interpreter is not Python 3.7 (magic other than 3394)",
                           magic=int.from_bytes(bytes(res["magic"][:2]), "little"), path=python37)
         if res["errors"]:
             first = res["errors"][0]
-            raise S4Error("TOOL_FAILED", f"error de compilación en {first['file']}, línea {first['line']}: "
+            raise S4Error("TOOL_FAILED", f"compilation error in {first['file']}, line {first['line']}: "
                           f"{first['error']}", **first, errors=res["errors"])
         for n, (rel, full) in enumerate(sources):
             try:
                 with open(os.path.join(work, f"{n}.pyc"), "rb") as f:
                     data = f.read()
                 if data[:4] != MAGIC:
-                    raise S4Error("TOOL_FAILED", "pyc con magic inesperado", file=rel)
+                    raise S4Error("TOOL_FAILED", "pyc with unexpected magic", file=rel)
                 entries.append((rel[:-3] + ".pyc", data[:8] + mtime + data[12:]))
                 if include_sources:
                     with open(full, "rb") as f:
@@ -861,7 +861,7 @@ def _safe_target(out_dir, module_path):
     for p in parts:
         if (p in ("", ".", "..") or p != p.rstrip(". ") or _RESERVED.match(p)
                 or any(c in '<>:"|?*' or ord(c) < 32 for c in p)):
-            raise S4Error("BAD_FORMAT", "nombre de miembro peligroso", member=module_path)
+            raise S4Error("BAD_FORMAT", "dangerous member name", member=module_path)
     parts[-1] = os.path.splitext(parts[-1])[0] + ".py"
     target = os.path.join(out_dir, *parts)
     real = realpath(out_dir)
@@ -870,7 +870,7 @@ def _safe_target(out_dir, module_path):
     except ValueError:
         inside = False
     if not inside:
-        raise S4Error("BAD_FORMAT", "el miembro escapa de la carpeta de salida", member=module_path)
+        raise S4Error("BAD_FORMAT", "the member escapes the output folder", member=module_path)
     return target
 
 
@@ -893,7 +893,7 @@ def decompile(path, out_dir, python37, unpyc3, stdlib=None, modules=None):
             try:
                 target = _safe_target(out_dir, info.filename)
                 if target.lower() in used:
-                    raise S4Error("BAD_FORMAT", "dos módulos producen el mismo fichero", member=info.filename)
+                    raise S4Error("BAD_FORMAT", "two modules produce the same file", member=info.filename)
                 used.add(target.lower())
                 data = a.read(info)
                 if "pyc" not in m:  # without bytecode: the source is copied
@@ -948,7 +948,7 @@ def _decompile_pending(pending, results, python37, unpyc3, stdlib, work):
             pass
         fatal = next((x["fatal"] for x in lines if "fatal" in x), None)
         if fatal or not any("ready" in x for x in lines):
-            raise S4Error("TOOL_FAILED", "Python 3.7 no pudo cargar unpyc3", exit_code=code,
+            raise S4Error("TOOL_FAILED", "Python 3.7 could not load unpyc3", exit_code=code,
                           stderr=fatal or err)
         done, current = set(), None
         for x in lines:
@@ -962,18 +962,18 @@ def _decompile_pending(pending, results, python37, unpyc3, stdlib, work):
                 if "error" in x:
                     results[x["done"]]["error"] = S4Error("TOOL_FAILED", x["error"]).as_dict()
         if current is not None:
-            results[current]["error"] = S4Error("TOOL_FAILED", "el decompilador murió o se colgó",
+            results[current]["error"] = S4Error("TOOL_FAILED", "the decompiler died or hung",
                                                 exit_code=code, stderr=err).as_dict()
             done.add(current)
         rest = [t for t in todo if t[0] not in done]
         if len(rest) == len(todo):
-            raise S4Error("TOOL_FAILED", "el decompilador no avanza", exit_code=code, stderr=err)
+            raise S4Error("TOOL_FAILED", "the decompiler is not making progress", exit_code=code, stderr=err)
         todo = rest
 
 
 # ---------------------------------------------------------------- template
 
-_TEMPLATE = '''"""@NAME@ por @CREATOR@."""
+_TEMPLATE = '''"""@NAME@ by @CREATOR@."""
 
 import functools
 import inspect
@@ -982,10 +982,10 @@ import sims4.commands
 
 
 def inject(target_object, target_function_name, new_function):
-    """Sustituye target_object.<nombre>; new_function recibe la original como primer argumento.
+    """Replaces target_object.<name>; new_function receives the original as its first argument.
 
-    En métodos, métodos de clase y propiedades le siguen self/cls, así que la
-    original se llama siempre como original(*args).
+    In methods, class methods and properties self/cls follow it, so the
+    original is always called as original(*args).
     """
     raw = inspect.getattr_static(target_object, target_function_name)
     if isinstance(raw, property):
@@ -1011,14 +1011,14 @@ def inject(target_object, target_function_name, new_function):
 
 
 def inject_to(target_object, target_function_name):
-    """Versión decorador de inject."""
+    """Decorator version of inject."""
     def decorator(new_function):
         inject(target_object, target_function_name, new_function)
         return new_function
     return decorator
 
 
-# Ejemplo de inyección:
+# Injection example:
 # from sims.sim_info import SimInfo
 #
 # @inject_to(SimInfo, 'load_sim_info')
@@ -1038,11 +1038,11 @@ def template(name, creator):
     def clean(s, what):
         s = re.sub(r"[^\w .-]", "", str(s)).strip()
         if not re.search(r"\w", s):
-            raise S4Error("BAD_VALUE", f"{what} no válido")
+            raise S4Error("BAD_VALUE", f"invalid {what}")
         return s
 
-    name, creator = clean(name, "nombre"), clean(creator, "creador")
+    name, creator = clean(name, "name"), clean(creator, "creator")
     command = ".".join(re.sub(r"\W+", "_", x).strip("_").lower() for x in (creator, name))
     values = {"NAME": name, "CREATOR": creator, "COMMAND": repr(command),
-              "MESSAGE": repr(f"{name} de {creator} cargado")}
+              "MESSAGE": repr(f"{name} by {creator} loaded")}
     return re.sub(r"@([A-Z]+)@", lambda m: values[m.group(1)], _TEMPLATE)

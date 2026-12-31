@@ -127,7 +127,7 @@ class Command(test_sim.SimHome):
         ident = new["sims"][0]["id"] if "sims" in new else self.get(new["id"])[0]["id"]
         env, _ = self.run_cli("sim", "sliders", new["id"], "--sim", ident, "--used", "--db", self.db)
         self.assertEqual({r["name"]: r["amount"] for r in env["data"]["items"]}, {WIDE: 0.2, "yfheadFeet_Big": 0.5})
-        self.assertIn("3 modificadores", env["warnings"][0])
+        self.assertIn("3 modifiers", env["warnings"][0])
         rows = self.run_sliders(new["id"], "--sim", ident, "--region", "nose")["items"]
         self.assertEqual({r["amount"] for r in rows}, {0.0, 0.2})
 

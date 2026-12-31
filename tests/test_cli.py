@@ -365,7 +365,7 @@ class AudioScriptIndex(Base):
             (i,) = self.ok("tuning", "show", sel, "--db", db)["items"]
             self.assertEqual(i["key"], BUFF_SEL, sel)
         self.assertEqual(self.text("tuning", "show", "mod:buff", "nada", "--db", db),
-                         "# aviso: no hay ningún tuning que se llame: nada\n## buff:0:12D687 mod:buff\n"
+                         "# warning: no tuning is named: nada\n## buff:0:12D687 mod:buff\n"
                          "I mod:buff c=Buff i=buff m=buffs.buff s=1234567\n T weight: 10\n"
                          " T title: 0x0000BEEF  # 'Hello'\n L items\n  T: 77777  # otro\n")
         (i,) = self.ok("tuning", "show", "mod:buff", "--path", "items", "--xml", "--limit", "1", "--db", db)["items"]

@@ -5,7 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "s4aimod-cli"
 version = "0.1.0"
-description = "CLI para inspeccionar, crear y editar mods de Los Sims 4"
+description = "CLI to inspect, create and edit The Sims 4 mods"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.7"
 dependencies = []
 

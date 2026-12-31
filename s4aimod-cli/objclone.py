@@ -61,11 +61,11 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
     with that instance; `tuning`: (name, unsigned id) or None to cite the original's."""
     data = read(source)
     if not data:
-        raise _not_found("no existe el objeto", source)
+        raise _not_found("the object does not exist", source)
     cobj_key = Key(types.COBJ, source.group, source.instance)
     cobj = read(cobj_key)
     if not cobj:
-        raise _not_found("el objeto no tiene entrada de catálogo (COBJ)", cobj_key)
+        raise _not_found("the object has no catalog entry (COBJ)", cobj_key)
     objd = objects.Objd(data)
     old = objd.as_dict()
     catalog = objects.cobj_read(cobj)
@@ -73,7 +73,7 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
     refs = {n: [Key.parse(k) for k in old.get(n, [])] for n in ("Model", "Rig", "Slot", "Footprint")}
     models = sorted({k for k in refs["Model"] if k.instance})
     if len(models) > 1:
-        raise S4Error("UNSUPPORTED", "el objeto tiene varios modelos", models=[str(k) for k in models])
+        raise S4Error("UNSUPPORTED", "the object has several models", models=[str(k) for k in models])
 
     new_instance = high_bit64(seed)
     mapping = {source: Key(types.OBJD, GROUP, new_instance), cobj_key: Key(types.COBJ, GROUP, new_instance)}
@@ -85,7 +85,7 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
         blob = read(key)
         if not blob:
             missing.add(key)
-            warnings.append(f"no se encuentra {key}: se sigue citando el original")
+            warnings.append(f"{key} not found: the original is still referenced")
             return
         new = Key(key.type, group, new_instance)
         if new in mapping.values():  # two parts of the same type and group
@@ -94,11 +94,11 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
 
     model = models[0] if models else None
     if model is None:
-        warnings.append("el objeto no tiene modelo")
+        warnings.append("the object has no model")
     else:
         copy(model, model.group)
         if model not in blobs:
-            raise _not_found("el modelo del objeto no existe en el juego", model)
+            raise _not_found("the object's model does not exist in the game", model)
     for name in ("Rig", "Slot", "Footprint"):
         for key in refs[name]:
             copy(key, GROUP if name == "Footprint" else key.group)
@@ -135,7 +135,7 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
                 image = read(tex)
                 if not image:
                     missing.add(tex)
-                    warnings.append(f"no se encuentra la textura {tex}: se sigue citando la original")
+                    warnings.append(f"texture {tex} not found: the original is still referenced")
                     continue
                 mapping[tex] = Key(tex.type, GROUP, high_bit64(f"{seed}:{tex}"))
                 images[mapping[tex]] = image
@@ -157,7 +157,7 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
         if key.type in (MODL, MLOD):
             groups = _fixed_groups(blobs[key])
             if groups:
-                warnings.append(f"los grupos {groups} de {key} no admiten cambios de topología")
+                warnings.append(f"groups {groups} of {key} do not allow topology changes")
 
     name_key, description_key = fnv32(f"{seed}:name"), fnv32(f"{seed}:description")
     objd.set("Name", seed.replace(":", "_"))
@@ -174,8 +174,8 @@ def clone(source, read, siblings, seed, price=None, tuning=None, textures=True):
     cobj = objects.cobj_set(cobj, "name_key", name_key)
     cobj = objects.cobj_set(cobj, "description_key", description_key)
     if int(catalog["unlock_by"], 16):
-        warnings.append(f"el objeto se desbloquea con {catalog['unlock_by']} (unlock_by): el clon puede no salir "
-                        "en el catálogo hasta desbloquearlo")
+        warnings.append(f"the object is unlocked with {catalog['unlock_by']} (unlock_by): the clone may not show up "
+                        "in the catalog until it is unlocked")
     resources[mapping[source]] = objd.encode()
     resources[mapping[cobj_key]] = cobj
 

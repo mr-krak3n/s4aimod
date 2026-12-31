@@ -28,7 +28,7 @@ def _get(resource_type, ids):
     for tuning_id in ids:
         tuning = manager.get(tuning_id)
         if tuning is None:
-            logger.error('No existe el tuning {} en {}', tuning_id, resource_type)
+            logger.error('Tuning {} does not exist in {}', tuning_id, resource_type)
         else:
             found.append(tuning)
     return tuple(found)
@@ -48,13 +48,13 @@ def _inject(manager):
         donors = _get(Types.INTERACTION, DONOR_INTERACTION_IDS)
         for target in _get(Types.INTERACTION, TARGET_INTERACTION_IDS):
             if not hasattr(target, 'purchase_list_option'):
-                logger.error('{} no es un selector de compra', target)
+                logger.error('{} is not a purchase picker', target)
                 continue
             for donor in donors:
                 current = tuple(target.purchase_list_option or ())
                 target.purchase_list_option = current + _new(current, donor.purchase_list_option or ())
     except Exception:
-        logger.exception('Falló la inyección')
+        logger.exception('Injection failed')
 
 
 # Runs once the data of all the tuning has been loaded

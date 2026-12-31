@@ -30,20 +30,20 @@ def _archives(args, ctx):
         return args.script
     game = ctx.config.get("game_folder")
     if not game:
-        raise S4Error("USAGE", "indica --script FICHERO o configura game_folder")
+        raise S4Error("USAGE", "give --script FILE or configure game_folder")
     folder = os.path.join(game, "Data", "Simulation", "Gameplay")
     found = [p for p in (os.path.join(folder, n + ".zip") for n in ("simulation", "core", "base"))
              if os.path.isfile(p)]
     if not found:
-        raise S4Error("FILE_NOT_FOUND", f"no hay scripts del juego en {folder}", path=folder)
+        raise S4Error("FILE_NOT_FOUND", f"there are no game scripts in {folder}", path=folder)
     return found
 
 
 def find(args, ctx):
     res = scriptview.find(_archives(args, ctx), args.name, args.partial)
     if not res["defined"] and not res["used"]:
-        raise S4Error("ITEM_NOT_FOUND", f"ningún script nombra: {args.name}",
-                      hint=None if args.partial else "prueba con --partial")
+        raise S4Error("ITEM_NOT_FOUND", f"no script names: {args.name}",
+                      hint=None if args.partial else "try --partial")
     return {"name": args.name, "defined": page(res["defined"], args), "used": page(res["used"], args)}
 
 
@@ -62,7 +62,7 @@ def _find_text(d, args):
                 rest = len(i["in"]) - 8
                 out.append(f"{i['module']}: {', '.join(i['in'][:8])}{f' (+{rest})' if rest > 0 else ''}")
         if part["next_offset"] is not None:
-            out.append(f"… siguen más: --offset {part['next_offset']}")
+            out.append(f"… there are more: --offset {part['next_offset']}")
     return "\n".join(out)
 
 
@@ -73,7 +73,7 @@ def show(args, ctx):
         tools = {"python37": ctx.need("python37"), "unpyc3": ctx.need("unpyc3"),
                  "stdlib": ctx.config.get("python37_stdlib")}
     except S4Error as e:
-        ctx.warn(f"{e.message}: se enseña el bytecode")
+        ctx.warn(f"{e.message}: the bytecode is shown")
     items, errors = scriptview.show(_archives(args, ctx), args.target, tools, cache, args.full)
     if not items:
         raise errors[0]
@@ -87,10 +87,10 @@ def show(args, ctx):
 def _show_text(d, args):
     out = []
     for i in d["items"]:
-        note = {"disasm": " (bytecode: no se pudo descompilar)", "outline": " (esquema)"}.get(i["form"], "")
+        note = {"disasm": " (bytecode: could not decompile)", "outline": " (outline)"}.get(i["form"], "")
         out.append(f"# {i['target']}{note}\n{i['text']}")
         if i["more_lines"]:
-            out.append(f"… {i['more_lines']} líneas más (--limit 0 las enseña todas)")
+            out.append(f"… {i['more_lines']} more lines (--limit 0 shows them all)")
     return "\n".join(out)
 
 
@@ -100,11 +100,11 @@ def disasm(args, ctx):
 
 def decompile(args, ctx):
     if not args.out:
-        raise S4Error("USAGE", "indica --out CARPETA")
+        raise S4Error("USAGE", "give --out FOLDER")
     if os.path.exists(args.out) and not os.path.isdir(args.out):
-        raise S4Error("BAD_VALUE", "--out debe ser una carpeta", path=args.out)
+        raise S4Error("BAD_VALUE", "--out must be a folder", path=args.out)
     if os.path.isdir(args.out) and os.listdir(args.out) and not args.force:
-        raise S4Error("EXISTS", f"la carpeta no está vacía: {args.out}", path=args.out)
+        raise S4Error("EXISTS", f"the folder is not empty: {args.out}", path=args.out)
     ctx.guard_write(args.out)
     modules = scripts.inspect(args.script)["modules"]
     for m in modules:
@@ -117,13 +117,13 @@ def decompile(args, ctx):
                             stdlib=ctx.config.get("python37_stdlib"), modules=args.module)
     for m in res["modules"]:
         if not m["ok"]:
-            ctx.warn(f"{m['module']}: {(m.get('error') or {}).get('message', 'no decompilado')}")
+            ctx.warn(f"{m['module']}: {(m.get('error') or {}).get('message', 'not decompiled')}")
         elif m.get("valid_syntax") is False:
-            ctx.warn(f"{m['module']}: el código decompilado no compila; revísalo")
+            ctx.warn(f"{m['module']}: the decompiled code does not compile; check it")
         if m.get("failed_functions"):
-            ctx.warn(f"{m['module']}: funciones sin descompilar: " + ", ".join(m["failed_functions"][:20]))
+            ctx.warn(f"{m['module']}: functions not decompiled: " + ", ".join(m["failed_functions"][:20]))
     if res["failed_count"] and not res["ok_count"]:
-        raise S4Error("TOOL_FAILED", "no se pudo decompilar ningún módulo", modules=res["modules"][:20])
+        raise S4Error("TOOL_FAILED", "no module could be decompiled", modules=res["modules"][:20])
     return {"path": res["out"], "size": sum(os.path.getsize(m["output"]) for m in res["modules"] if m["ok"]),
             "written": True,
             "changes": [{"action": "write", "file": m["output"]} for m in res["modules"] if m["ok"]], **res}
@@ -132,7 +132,7 @@ def decompile(args, ctx):
 def compile_(args, ctx):
     path = target(args, ctx)
     if not os.path.isdir(args.src):
-        raise S4Error("FILE_NOT_FOUND", f"no existe la carpeta: {args.src}", path=args.src)
+        raise S4Error("FILE_NOT_FOUND", f"the folder does not exist: {args.src}", path=args.src)
     changes = [{"action": "compile", "source": os.path.abspath(args.src)}]
     if args.dry_run:
         return finish(args, ctx, path, changes, None)
@@ -143,7 +143,7 @@ def compile_(args, ctx):
                                 include_sources=args.include_sources)
         extra.update(modules=r["modules"], members=r["members"], skipped=r["skipped"])
         if r["skipped"]:
-            ctx.warn("ficheros que no son .py y no se empaquetan: " + ", ".join(map(str, r["skipped"][:20])))
+            ctx.warn("files that are not .py and are not packaged: " + ", ".join(map(str, r["skipped"][:20])))
     res = finish(args, ctx, path, changes, write)
     res.update(extra)
     return res
@@ -162,40 +162,40 @@ def register(sub):
 
     def cmd(name, func, help):
         p = command(g, name, func, help)
-        p.add_argument("script", help="fichero .ts4script")
+        p.add_argument("script", help=".ts4script file")
         return p
 
     def reader(name, func, help, render):
         p = command(g, name, func, help)
-        p.add_argument("--script", action="append", help="otro .ts4script o zip (por defecto, los del juego)")
+        p.add_argument("--script", action="append", help="another .ts4script or zip (default: the game's)")
         add_text(p, render)
         return p
 
-    p = reader("find", find, "qué módulos definen y usan un nombre", _find_text)
-    p.add_argument("name", help="nombre exacto de clase, función, atributo o texto")
-    p.add_argument("--partial", action="store_true", help="también nombres que lo contengan")
+    p = reader("find", find, "which modules define and use a name", _find_text)
+    p.add_argument("name", help="exact name of a class, function, attribute or text")
+    p.add_argument("--partial", action="store_true", help="also names that contain it")
     add_page(p, 40)
-    p = reader("show", show, "código de una función, o esquema de una clase o módulo", _show_text)
-    p.add_argument("target", nargs="+", help="módulo[.Clase[.método]]")
-    p.add_argument("--full", action="store_true", help="código completo también de clases y módulos")
-    p.add_argument("--limit", type=int, default=400, help="máximo de líneas de cada uno (0 = todas)")
+    p = reader("show", show, "code of a function, or outline of a class or module", _show_text)
+    p.add_argument("target", nargs="+", help="module[.Class[.method]]")
+    p.add_argument("--full", action="store_true", help="full code of classes and modules too")
+    p.add_argument("--limit", type=int, default=400, help="maximum lines of each one (0 = all)")
 
-    cmd("info", info, "módulos, imports, funciones, inyecciones y comandos")
-    p = cmd("strings", strings, "constantes de texto")
+    cmd("info", info, "modules, imports, functions, injections and commands")
+    p = cmd("strings", strings, "string constants")
     p.add_argument("--module")
     add_page(p, 200)
-    p = cmd("disasm", disasm, "bytecode de un módulo")
+    p = cmd("disasm", disasm, "bytecode of a module")
     p.add_argument("--module", required=True)
     p.add_argument("--function")
     add_page(p, 500)
-    p = cmd("decompile", decompile, "a .py (necesita Python 3.7 y unpyc3; --out carpeta)")
-    p.add_argument("--module", action="append", help="solo estos módulos")
+    p = cmd("decompile", decompile, "to .py (needs Python 3.7 and unpyc3; --out folder)")
+    p.add_argument("--module", action="append", help="only these modules")
     add_write(p, in_place=False)
-    p = command(g, "compile", compile_, "carpeta de fuentes -> .ts4script (--out)")
+    p = command(g, "compile", compile_, "source folder -> .ts4script (--out)")
     p.add_argument("src")
     p.add_argument("--include-sources", action="store_true")
     add_write(p, in_place=False)
-    p = command(g, "new", new, "script de partida con inject_to")
+    p = command(g, "new", new, "starter script with inject_to")
     p.add_argument("name")
     p.add_argument("--creator")
     add_write(p, in_place=False)

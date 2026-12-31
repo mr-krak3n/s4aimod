@@ -58,16 +58,16 @@ def _lookup(ix, sel, ctx):
         if ix.search(instance=inst, limit=1)["total"]:
             return inst, None
         if sel.isdecimal() and ix.search(instance=int(sel), limit=1)["total"]:
-            ctx.warn(f"{sel} no existe en hexadecimal: se toma como decimal (d:{sel})")
+            ctx.warn(f"{sel} does not exist as hexadecimal: taken as decimal (d:{sel})")
             return int(sel), None
     head, sep, name = sel.partition(":")
     tid = types.TUNING_IDS.get(head.lower()) if sep else None
     name = name if tid is not None else sel
     hits = ix.named(name, tid) or ix.named(name, tid, partial=True)
     if not hits:
-        raise S4Error("ITEM_NOT_FOUND", f"no hay ningún tuning que se llame: {sel}", selector=sel)
+        raise S4Error("ITEM_NOT_FOUND", f"no tuning is named: {sel}", selector=sel)
     if len(hits) > 1:
-        raise S4Error("AMBIGUOUS", f"varios tuning coinciden con: {sel}",
+        raise S4Error("AMBIGUOUS", f"several tunings match: {sel}",
                       candidates=[f"{types.name(t) or f'{t:08X}'}:0:{i:X} {n}" for t, i, n in hits])
     return hits[0][1], hits[0][0]
 
@@ -106,7 +106,7 @@ def _notes(ix, roots, locale):
 
 def show(args, ctx):
     if args.depth is not None and args.depth < 0:
-        raise S4Error("BAD_VALUE", "--depth no puede ser negativo")
+        raise S4Error("BAD_VALUE", "--depth cannot be negative")
     locale = stbl.parse_locale(args.locale)
     found, errors = [], []
     with open_index(args, ctx) as ix:
@@ -120,8 +120,8 @@ def show(args, ctx):
                 errors.append(e)
                 continue
             if info.get("superseded_by"):
-                ctx.warn(f"{info['name']}: solo está en un combined tuning que una actualización del juego sustituye "
-                         "sin él; es probable que el juego ya no lo use")
+                ctx.warn(f"{info['name']}: it is only in a combined tuning that a game update replaces "
+                         "without it; the game probably no longer uses it")
         if not found:
             raise errors[0]
         names, texts = ({}, {}) if args.xml else _notes(ix, [el for _, _, el in found], locale)
@@ -150,7 +150,7 @@ def _show_text(d, args):
         mod = "" if i["source"] == "game" else f" [{i['source']}]"
         out.append(f"## {short_key(i['key'])} {i['name']}{' ' + i['path'] if i['path'] else ''}{mod}\n{i['text']}")
         if i["more_lines"]:
-            out.append(f"… {i['more_lines']} líneas más (--path RUTA para una parte, --limit 0 para todo)")
+            out.append(f"… {i['more_lines']} more lines (--path PATH for a part, --limit 0 for everything)")
     return "\n".join(out)
 
 
@@ -180,7 +180,7 @@ def _attrs(items):
     for a in items or []:
         k, sep, v = a.partition("=")
         if not sep or not k:
-            raise S4Error("BAD_VALUE", f"--attr espera nombre=valor: {a}")
+            raise S4Error("BAD_VALUE", f"--attr expects name=value: {a}")
         out[k] = v or None          # "name=" removes the attribute
     return out
 
@@ -189,7 +189,7 @@ def set_(args, ctx):
     value = None if args.value is None else text_input(args.value)
     attrs = _attrs(args.attr)
     if value is None and not attrs:
-        raise S4Error("USAGE", "indica --value o --attr")
+        raise S4Error("USAGE", "give --value or --attr")
 
     def fn(root):
         el = tuning.find(root, args.path)
@@ -256,7 +256,7 @@ def _script_loader(args, ctx):
         tools = {"python37": ctx.need("python37"), "unpyc3": ctx.need("unpyc3"),
                  "stdlib": ctx.config.get("python37_stdlib")}
     except S4Error as e:
-        ctx.warn(f"{e.message}: no se puede leer la clase; las opciones salen solo de los ejemplos del juego")
+        ctx.warn(f"{e.message}: the class cannot be read; the options come only from the game's examples")
         return None
     cache = None if args.script else os.path.join(os.path.dirname(index_path(ctx.config)), "scripts")
     return lambda module: scriptview.source(paths, module, tools, cache)
@@ -283,21 +283,21 @@ def _children(root):
 def explain(args, ctx):
     locale = stbl.parse_locale(args.locale)
     if args.examples < 0 or args.sample < 1:
-        raise S4Error("BAD_VALUE", "--examples no puede ser negativo y --sample debe ser 1 o más")
+        raise S4Error("BAD_VALUE", "--examples cannot be negative and --sample must be 1 or more")
     with open_index(args, ctx) as ix:
         xml, info = ix.tuning_xml(*_lookup(ix, args.selector, ctx))
         with guard(info["key"]):
             root = tuning.parse(xml)
         cls, module = root.get("c"), root.get("m")
         if not cls or not module:
-            raise S4Error("UNSUPPORTED", f"{info['name']} no tiene clase de Python: no es un tuning <I>")
+            raise S4Error("UNSUPPORTED", f"{info['name']} has no Python class: it is not an <I> tuning")
         tid = Key.parse(info["key"]).type
         load = _script_loader(args, ctx)
         found = {"options": [], "bases": [], "missing": []}
         if load is not None:
             found = tunables.class_options(load, module, cls)
         for m in found["missing"]:
-            ctx.warn(f"{m}: no se pudo leer; faltan las opciones que declare")
+            ctx.warn(f"{m}: could not be read; the options it declares are missing")
         others = [r for r in ix.tunings(tid, cls=cls, limit=args.sample) if r.get("s") != root.get("s")]
         mine, theirs = _children(root), [(r, _children(r)) for r in others]
         options = {o["name"]: o for o in found["options"]}
@@ -306,7 +306,7 @@ def explain(args, ctx):
                                       "declaration": None})
         if args.option:
             if args.option not in options:
-                raise S4Error("ITEM_NOT_FOUND", f"{cls} no tiene la opción {args.option}",
+                raise S4Error("ITEM_NOT_FOUND", f"{cls} does not have the option {args.option}",
                               options=sorted(options)[:200])
             options = {args.option: options[args.option]}
         picked = {}
@@ -344,36 +344,36 @@ def explain(args, ctx):
 
 
 def _explain_text(d, args):
-    out = [f"# {d['name']}  {d['key']}", f"clase: {d['class']}"]
+    out = [f"# {d['name']}  {d['key']}", f"class: {d['class']}"]
     if d["bases"]:
-        out.append("hereda de: " + ", ".join(b.rsplit(".", 1)[-1] for b in d["bases"]))
-    out.append(f"ejemplos sacados de {d['sampled']} tuning del juego de la misma clase")
+        out.append("inherits from: " + ", ".join(b.rsplit(".", 1)[-1] for b in d["bases"]))
+    out.append(f"examples taken from {d['sampled']} game tunings of the same class")
     for o in d["options"]:
         out.append("")
-        out.append(f"{o['name']}{' : ' + o['kind'] if o['kind'] else ''}  (lo usan {o['used']})")
+        out.append(f"{o['name']}{' : ' + o['kind'] if o['kind'] else ''}  (used by {o['used']})")
         if o["description"]:
             text = o["description"]
             out.append("  " + (text if args.option or len(text) <= 200 else text[:199] + "…"))
         if o.get("declaration"):
-            out.append(f"  declaración: {o['declaration']}")
+            out.append(f"  declaration: {o['declaration']}")
         if o["value"] is not None and not args.option:
-            out.append(f"  aquí: {o['value']}")
+            out.append(f"  here: {o['value']}")
         for x in o["examples"]:
             if args.option:
-                out.append(f"  ejemplo de {x['from']}:")
+                out.append(f"  example from {x['from']}:")
                 out += ["    " + line for line in x["value"].split("\n")]
             else:
-                out.append(f"  p. ej. {x['value']}  [{x['from']}]")
+                out.append(f"  e.g. {x['value']}  [{x['from']}]")
     if d["next_offset"] is not None:
-        out.append(f"\n… {d['total'] - d['next_offset']} opciones más: --offset {d['next_offset']}, "
-                   "o --option NOMBRE para una sola")
+        out.append(f"\n… {d['total'] - d['next_offset']} more options: --offset {d['next_offset']}, "
+                   "or --option NAME for a single one")
     return "\n".join(out)
 
 
 def _check_instance(root, instance):
     h = tuning.header(root)
     if h["instance"] is None or int(h["instance"], 16) != instance:
-        raise S4Error("BAD_VALUE", f"el atributo s del XML ({root.get('s')}) no coincide con la instancia {instance}")
+        raise S4Error("BAD_VALUE", f"the s attribute of the XML ({root.get('s')}) does not match instance {instance}")
 
 
 def load_simdata(path, name=None):
@@ -382,7 +382,7 @@ def load_simdata(path, name=None):
     with guard(path):
         doc = simdata.decode(data) if data[:4] == b"DATA" else parse_json(data.decode("utf-8-sig"))
         if not isinstance(doc, dict) or not isinstance(doc.get("instances"), list):
-            raise S4Error("BAD_VALUE", "no es un SimData (binario ni JSON)", path=path)
+            raise S4Error("BAD_VALUE", "it is not a SimData (binary or JSON)", path=path)
         if name and len(doc["instances"]) == 1:
             doc["instances"][0]["name"] = name
         return simdata.encode(doc)
@@ -392,9 +392,9 @@ def create(args, ctx):
     itype = args.type.lower()
     tid = types.TUNING_IDS.get(itype)
     if tid is None:
-        raise S4Error("BAD_VALUE", f"tipo de tuning desconocido: {args.type}", hint="s4aimod-cli types --kind tuning")
+        raise S4Error("BAD_VALUE", f"unknown tuning type: {args.type}", hint="s4aimod-cli types --kind tuning")
     if args.body is not None and args.xml is not None:
-        raise S4Error("USAGE", "usa --body o --xml, no los dos")
+        raise S4Error("USAGE", "use --body or --xml, not both")
     bits = args.bits
     if args.instance is not None:
         inst = parse_int(args.instance, 64, "instancia")
@@ -406,7 +406,7 @@ def create(args, ctx):
         if args.xml is not None:
             root = tuning.parse(text_input(args.xml).encode("utf-8"))
             if root.get("n") != args.name:
-                raise S4Error("BAD_VALUE", f"el atributo n del XML ({root.get('n')}) no coincide con --name")
+                raise S4Error("BAD_VALUE", f"the n attribute of the XML ({root.get('n')}) does not match --name")
             if root.get("s") is None:
                 root.set("s", str(inst))
             elif args.instance is None and root.get("s").isdigit():
@@ -414,19 +414,19 @@ def create(args, ctx):
             _check_instance(root, inst)
             got = root.get("i") if root.tag == "I" else "tuning"
             if got != itype:
-                raise S4Error("BAD_VALUE", f"el XML es de tipo '{got}', no '{itype}'")
+                raise S4Error("BAD_VALUE", f"the XML is of type '{got}', not '{itype}'")
         else:
             if itype != "tuning" and not (args.cls and args.module):
-                raise S4Error("USAGE", "--class y --module son obligatorios sin --xml")
+                raise S4Error("USAGE", "--class and --module are required without --xml")
             body = text_input(args.body) if args.body is not None else None
             root = tuning.create(itype, args.cls, args.module, args.name, inst, body)
         xml = tuning.dump(root)
-    key = Key(tid, parse_int(args.group, 32, "grupo"), inst)
+    key = Key(tid, parse_int(args.group, 32, "group"), inst)
     sim = load_simdata(args.with_simdata, args.name) if args.with_simdata else None
 
     def run(p):
         if p.find(key):
-            raise S4Error("EXISTS", f"ya existe {key}", key=str(key))
+            raise S4Error("EXISTS", f"{key} already exists", key=str(key))
         own = comments.Names().add_package(p)
         own.add_tuning(xml, inst)
         with commenter(args, ctx, own) as annotate:
@@ -457,23 +457,23 @@ def clone(args, ctx):
     with guard(str(key)):
         root = tuning.parse(data)
     if root.tag != "I" or types.kind(key.type) != "tuning":
-        raise S4Error("UNSUPPORTED", "solo se clonan tuning <I>; para sustituir otro recurso usa `override`")
+        raise S4Error("UNSUPPORTED", "only <I> tunings can be cloned; to replace another resource use `override`")
     if args.instance is not None:
         inst = parse_int(args.instance, 64, "instancia")
     else:
         inst = fnv32(args.name) | 0x80000000 if args.bits == 32 else high_bit64(args.name)
     old_name, old = root.get("n"), key.instance
     if inst == old:
-        raise S4Error("BAD_VALUE", "el clon necesita un nombre o una instancia distintos de los del original")
-    new_key = Key(key.type, parse_int(args.group, 32, "grupo"), inst)
+        raise S4Error("BAD_VALUE", "the clone needs a name or instance different from those of the original")
+    new_key = Key(key.type, parse_int(args.group, 32, "group"), inst)
     if os.path.isfile(db_path(args, ctx)):
         with open_index(args, ctx) as ix:
             if any(r["source"] == "game" for r in ix.where(new_key)):
-                raise S4Error("EXISTS", f"el juego ya tiene un recurso {new_key}: el clon lo sustituiría",
+                raise S4Error("EXISTS", f"the game already has a resource {new_key}: the clone would replace it",
                               key=str(new_key))
     own_refs = [path for path, el in tuning.paths(root) if tuning.value(el) == str(old)]
     if own_refs:
-        ctx.warn(f"el XML cita el ID del original ({old}) y se deja igual: {', '.join(own_refs[:10])}")
+        ctx.warn(f"the XML references the original's ID ({old}) and it is left as is: {', '.join(own_refs[:10])}")
     root.set("n", args.name)
     root.set("s", str(inst))
     with guard("XML"):
@@ -485,7 +485,7 @@ def clone(args, ctx):
     def run(p):
         for k in [new_key] + ([sim[0]] if sim else []):
             if p.find(k):
-                raise S4Error("EXISTS", f"ya existe {k}", key=str(k))
+                raise S4Error("EXISTS", f"{k} already exists", key=str(k))
         changes = [put_change(p, new_key, override._commented(args, ctx, p, new_key, xml))]
         if sim:
             changes.append(put_change(p, *sim))
@@ -509,13 +509,13 @@ def comment(args, ctx):
 
 def find(args, ctx):
     if not (args.text or args.path or args.type):
-        raise S4Error("USAGE", "indica --text, --path o --type")
+        raise S4Error("USAGE", "give --text, --path or --type")
     needle = args.text.lower() if args.text else None
     wanted = types.parse(args.type) if args.type else None
     out = []
     for src in args.packages:
         if not os.path.isfile(src):
-            raise S4Error("FILE_NOT_FOUND", f"no existe el fichero: {src}", path=src)
+            raise S4Error("FILE_NOT_FOUND", f"the file does not exist: {src}", path=src)
         try:
             with Package.open(src) as p:
                 for e in live(p):
@@ -552,89 +552,89 @@ def register(sub):
     def cmd(name, func, help, path=None):
         p = command(g, name, func, help)
         p.add_argument("package")
-        p.add_argument("selector", help="T:G:I o instancia")
+        p.add_argument("selector", help="T:G:I or instance")
         if path is not None:
-            p.add_argument("--path", required=path, help="ruta: n o posición separados por /")
+            p.add_argument("--path", required=path, help="path: n or position separated by /")
         return p
 
-    p = command(g, "show", show, "tuning del juego leído del índice: uno o varios, compacto y con nombres")
-    p.add_argument("selector", nargs="+", help="nombre, tipo:nombre, T:G:I o instancia (hex o d:decimal)")
-    p.add_argument("--path", help="solo una parte: n o posición separados por /")
-    p.add_argument("--depth", type=int, help="niveles que se enseñan")
-    p.add_argument("--xml", action="store_true", help="el XML tal cual, para copiarlo")
-    p.add_argument("--locale", default="en-US", help="idioma de los textos (por defecto en-US)")
-    p.add_argument("--limit", type=int, default=400, help="máximo de líneas de cada uno (0 = todas)")
-    p.add_argument("--db", help="fichero del índice")
+    p = command(g, "show", show, "game tuning read from the index: one or several, compact and with names")
+    p.add_argument("selector", nargs="+", help="name, type:name, T:G:I or instance (hex or d:decimal)")
+    p.add_argument("--path", help="only a part: n or position separated by /")
+    p.add_argument("--depth", type=int, help="levels shown")
+    p.add_argument("--xml", action="store_true", help="the XML as is, to copy it")
+    p.add_argument("--locale", default="en-US", help="language of the texts (default: en-US)")
+    p.add_argument("--limit", type=int, default=400, help="maximum lines of each one (0 = all)")
+    p.add_argument("--db", help="index file")
     add_text(p, _show_text)
 
-    p = command(g, "explain", explain, "clase de Python de un tuning, opciones que admite y ejemplos del juego")
-    p.add_argument("selector", help="nombre, tipo:nombre, T:G:I o instancia (hex o d:decimal)")
-    p.add_argument("--option", help="una sola opción, con su declaración y ejemplos enteros")
-    p.add_argument("--examples", type=int, default=2, help="ejemplos distintos de cada opción (por defecto 2)")
-    p.add_argument("--sample", type=int, default=400, help="cuántos tuning de la misma clase se miran (400)")
-    p.add_argument("--script", action="append", help="otro .ts4script o zip (por defecto, los del juego)")
-    p.add_argument("--locale", default="en-US", help="idioma de los textos (por defecto en-US)")
-    p.add_argument("--db", help="fichero del índice")
+    p = command(g, "explain", explain, "Python class of a tuning, options it accepts and examples from the game")
+    p.add_argument("selector", help="name, type:name, T:G:I or instance (hex or d:decimal)")
+    p.add_argument("--option", help="a single option, with its declaration and whole examples")
+    p.add_argument("--examples", type=int, default=2, help="different examples of each option (default 2)")
+    p.add_argument("--sample", type=int, default=400, help="how many tunings of the same class are looked at (400)")
+    p.add_argument("--script", action="append", help="another .ts4script or zip (default: the game's)")
+    p.add_argument("--locale", default="en-US", help="language of the texts (default: en-US)")
+    p.add_argument("--db", help="index file")
     add_page(p, 60)
     add_text(p, _explain_text)
 
-    p = cmd("get", get, "árbol o XML de un tuning", path=False)
+    p = cmd("get", get, "tree or XML of a tuning", path=False)
     p.add_argument("--depth", type=int)
     p.add_argument("--xml", action="store_true")
-    p = cmd("set", set_, "cambia un valor o atributos", path=True)
-    p.add_argument("--value", help="texto, @fichero o -")
-    p.add_argument("--attr", action="append", help="nombre=valor (vacío lo quita)")
+    p = cmd("set", set_, "change a value or attributes", path=True)
+    p.add_argument("--value", help="text, @file or -")
+    p.add_argument("--attr", action="append", help="name=value (empty removes it)")
     add_write(p)
     add_comment_flags(p)
-    p = cmd("insert", insert, "añade elementos hijos", path=True)
+    p = cmd("insert", insert, "add child elements", path=True)
     p.add_argument("--xml", required=True)
-    p.add_argument("--at", type=int, help="posición (por defecto al final)")
+    p.add_argument("--at", type=int, help="position (default: at the end)")
     add_write(p)
     add_comment_flags(p)
-    p = cmd("replace", replace, "sustituye un elemento", path=True)
+    p = cmd("replace", replace, "replace an element", path=True)
     p.add_argument("--xml", required=True)
     add_write(p)
     add_comment_flags(p)
-    add_write(cmd("delete", delete, "borra un elemento", path=True))
-    add_page(cmd("refs", refs, "referencias a otros recursos"), 200)
+    add_write(cmd("delete", delete, "delete an element", path=True))
+    add_page(cmd("refs", refs, "references to other resources"), 200)
 
-    p = command(g, "create", create, "tuning nuevo (instancia = hash del nombre)")
-    p.add_argument("--type", required=True, help="tipo (buff, trait, interaction, …)")
+    p = command(g, "create", create, "new tuning (instance = hash of the name)")
+    p.add_argument("--type", required=True, help="type (buff, trait, interaction, …)")
     p.add_argument("--name", required=True)
     p.add_argument("--class", dest="cls")
     p.add_argument("--module")
-    p.add_argument("--body", help="fragmento XML con los hijos de la raíz")
-    p.add_argument("--xml", help="documento XML completo")
-    p.add_argument("--instance", help="hex o d:decimal")
+    p.add_argument("--body", help="XML fragment with the children of the root")
+    p.add_argument("--xml", help="whole XML document")
+    p.add_argument("--instance", help="hex or d:decimal")
     p.add_argument("--bits", type=int, choices=[64, 32], default=64)
     p.add_argument("--group", default="0")
-    p.add_argument("--with-simdata", help="SimData binario o JSON")
-    p.add_argument("--package", help="paquete de entrada (sin él se crea)")
+    p.add_argument("--with-simdata", help="binary SimData or JSON")
+    p.add_argument("--package", help="input package (created if omitted)")
     add_write(p)
     add_comment_flags(p)
 
-    p = command(g, "clone", clone, "copia un tuning con nombre e instancia nuevos (el original no cambia)")
-    p.add_argument("selector", help="nombre, tipo:nombre, T:G:I o instancia del que se copia (con --from, sin nombre)")
-    p.add_argument("--name", required=True, help="nombre del nuevo")
-    p.add_argument("--instance", help="hex o d:decimal (por defecto, hash del nombre)")
+    p = command(g, "clone", clone, "copy a tuning with a new name and instance (the original does not change)")
+    p.add_argument("selector", help="name, type:name, T:G:I or instance of the one to copy (with --from, without name)")
+    p.add_argument("--name", required=True, help="name of the new one")
+    p.add_argument("--instance", help="hex or d:decimal (default: hash of the name)")
     p.add_argument("--bits", type=int, choices=[64, 32], default=64)
     p.add_argument("--group", default="0")
-    p.add_argument("--from", dest="source", action="append", help="paquete de origen (repetible); sin él, el índice")
+    p.add_argument("--from", dest="source", action="append", help="source package (repeatable); without it, the index")
     p.add_argument("--no-simdata", action="store_true")
-    p.add_argument("--package", help="mod al que añadirlo (sin él se crea)")
-    p.add_argument("--db", help="fichero del índice")
+    p.add_argument("--package", help="mod to add it to (created if omitted)")
+    p.add_argument("--db", help="index file")
     add_write(p)
     add_comment_flags(p, db=False)
 
-    p = command(g, "comment", comment, "comenta las fuentes de un proyecto con los nombres de lo que citan")
-    p.add_argument("folder", help="carpeta del proyecto")
-    p.add_argument("--locale", default="en-US", help="idioma de los textos (por defecto en-US)")
-    p.add_argument("--dry-run", action="store_true", help="informa sin escribir nada")
-    p.add_argument("--db", help="fichero del índice")
+    p = command(g, "comment", comment, "comment the sources of a project with the names of what they reference")
+    p.add_argument("folder", help="project folder")
+    p.add_argument("--locale", default="en-US", help="language of the texts (default: en-US)")
+    p.add_argument("--dry-run", action="store_true", help="report without writing anything")
+    p.add_argument("--db", help="index file")
 
-    p = command(g, "find", find, "busca en el tuning de varios paquetes")
+    p = command(g, "find", find, "search the tuning of several packages")
     p.add_argument("packages", nargs="+")
-    p.add_argument("--text", help="texto en nombre, valor o comentario")
-    p.add_argument("--path", help="ruta o final de ruta")
+    p.add_argument("--text", help="text in name, value or comment")
+    p.add_argument("--path", help="path or end of path")
     p.add_argument("--type")
     add_page(p)
