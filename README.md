@@ -1,6 +1,6 @@
 # s4aimod-cli
 
-A Python CLI that lets an AI (or a script) inspect, create and edit **The Sims 4** mods. The game is never modified.
+A Python CLI that lets an AI (or a script) inspect, create and edit **The Sims 4** mods. The game is never modified. It has been tested with [Claude Code](https://claude.com/claude-code).
 
 ## Features
 
@@ -18,6 +18,15 @@ A Python CLI that lets an AI (or a script) inspect, create and edit **The Sims 4
 - **Game data:** index and search the game and your mods, find conflicts and read saves (read-only).
 
 This document only covers installation, initial setup and updating. Usage is in the [`s4modder`](.claude/skills/s4modder/SKILL.md) skill, and the rest of the documentation is in the [knowledge index](.claude/docs/knowledge-index.md).
+
+## Project memory
+
+The repository keeps a written [knowledge index](.claude/docs/knowledge-index.md) that the AI reads and updates as it works, so what it learns is still there in the next session:
+
+- **Mistakes** made while developing the tool, with their cause and how to avoid them ([recorded errors](.claude/rules/knowledge-errors.md)).
+- **Research about the game** done while making mods: what was found out goes to the [`s4modder`](.claude/skills/s4modder/SKILL.md) skill, and the notes on each mod to that mod's `README.md`.
+
+The model itself is not trained: these are Markdown files that you can review, correct and version. The AI follows them as instructions, so it can forget to write something down or write it down wrong.
 
 ## Installation
 
